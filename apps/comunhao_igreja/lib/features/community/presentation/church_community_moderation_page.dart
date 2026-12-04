@@ -138,7 +138,7 @@ class _ChurchCommunityModerationPageState
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publications',
         filter: PostgresChangeFilter(
           type: PostgresChangeFilterType.eq,
@@ -149,13 +149,13 @@ class _ChurchCommunityModerationPageState
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_comments',
         callback: (_) => _scheduleRefresh(),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_reactions',
         callback: (_) => _scheduleRefresh(),
       );

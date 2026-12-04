@@ -26,6 +26,14 @@ abstract class AuthRepository {
     required String phone,
   });
 
+  Future<void> requestPasswordResetOtp({required String phone});
+
+  Future<void> resetPasswordWithOtp({
+    required String phone,
+    required String token,
+    required String newPassword,
+  });
+
   Future<void> deleteAccount();
 
   Future<void> signOut();
@@ -69,7 +77,7 @@ class SupabaseAuthRepository implements AuthRepository {
     required String password,
     String? birthDate,
   }) async {
-    await _client.rpc(
+    await _client.schema('comunhao').rpc(
       'register_phone_auth_user',
       params: {
         'p_full_name': fullName,
@@ -110,7 +118,7 @@ class SupabaseAuthRepository implements AuthRepository {
     required String phone,
     required String token,
   }) async {
-    await _client.rpc(
+    await _client.schema('comunhao').rpc(
       'verify_phone_auth_otp',
       params: {
         'p_phone': phone,
@@ -152,13 +160,33 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<void> resendPhoneOtp({
     required String phone,
   }) async {
-    await _client.rpc(
+    await _client.schema('comunhao').rpc(
       'request_phone_auth_otp',
       params: {
         'p_phone': phone,
         'p_purpose': 'signup',
       },
     );
+  }
+
+  @override
+  Future<void> requestPasswordResetOtp({required String phone}) async {
+    await _client.rpc('request_phone_password_reset_otp', params: {
+      'p_phone': phone,
+    });
+  }
+
+  @override
+  Future<void> resetPasswordWithOtp({
+    required String phone,
+    required String token,
+    required String newPassword,
+  }) async {
+    await _client.rpc('reset_phone_password_with_otp', params: {
+      'p_phone': phone,
+      'p_token': token,
+      'p_new_password': newPassword,
+    });
   }
 
   @override
@@ -220,5 +248,15 @@ class DemoAuthRepository implements AuthRepository {
   @override
   Future<void> resendPhoneOtp({
     required String phone,
+  }) async {}
+
+  @override
+  Future<void> requestPasswordResetOtp({required String phone}) async {}
+
+  @override
+  Future<void> resetPasswordWithOtp({
+    required String phone,
+    required String token,
+    required String newPassword,
   }) async {}
 }

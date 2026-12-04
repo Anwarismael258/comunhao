@@ -4,7 +4,7 @@ import '../models/community_feed_models.dart';
 
 class CommunityFeedRepository {
   CommunityFeedRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -73,6 +73,7 @@ class CommunityFeedRepository {
     List<dynamic> rows;
     try {
       rows = await _client
+          .schema('comunhao')
           .from('community_posts')
           .select(_select)
           .eq('church_id', churchId)
@@ -84,6 +85,7 @@ class CommunityFeedRepository {
           .limit(40);
     } catch (_) {
       rows = await _client
+          .schema('comunhao')
           .from('community_posts')
           .select(_legacySelect)
           .eq('church_id', churchId)
@@ -115,6 +117,7 @@ class CommunityFeedRepository {
     int limit = 80,
   }) async {
     var query = _client
+        .schema('comunhao')
         .from('community_posts')
         .select(_select)
         .eq('church_id', churchId);
@@ -131,6 +134,7 @@ class CommunityFeedRepository {
           .limit(limit);
     } catch (_) {
       var legacyQuery = _client
+          .schema('comunhao')
           .from('community_posts')
           .select(_legacySelect)
           .eq('church_id', churchId);
@@ -139,8 +143,9 @@ class CommunityFeedRepository {
       } else {
         legacyQuery = legacyQuery.inFilter('status', statuses);
       }
-      rows =
-          await legacyQuery.order('created_at', ascending: false).limit(limit);
+      rows = await legacyQuery
+          .order('created_at', ascending: false)
+          .limit(limit);
     }
     final posts = rows
         .whereType<Map<String, dynamic>>()
@@ -160,20 +165,22 @@ class CommunityFeedRepository {
     String? mediaMimeType,
     String? communitySpace,
   }) async {
-    final row = await _client.rpc(
-      'create_community_post',
-      params: {
-        'p_church_id': churchId,
-        'p_post_type': postType,
-        'p_title': title,
-        'p_body': body,
-        'p_image_url': imageUrl,
-        'p_community_space': communitySpace,
-        'p_media_url': mediaUrl,
-        'p_media_type': mediaType,
-        'p_media_mime_type': mediaMimeType,
-      },
-    );
+    final row = await _client
+        .schema('comunhao')
+        .rpc(
+          'create_community_post',
+          params: {
+            'p_church_id': churchId,
+            'p_post_type': postType,
+            'p_title': title,
+            'p_body': body,
+            'p_image_url': imageUrl,
+            'p_community_space': communitySpace,
+            'p_media_url': mediaUrl,
+            'p_media_type': mediaType,
+            'p_media_mime_type': mediaMimeType,
+          },
+        );
     final posts = await _hydrateCounts(
       await _hydratePostAvatars([
         CommunityPost.fromMap(Map<String, dynamic>.from(row as Map)),
@@ -192,26 +199,27 @@ class CommunityFeedRepository {
     String? mediaMimeType,
     String? communitySpace,
   }) async {
-    await _client.rpc(
-      'update_own_community_post',
-      params: {
-        'p_post_id': postId,
-        'p_title': title,
-        'p_body': body,
-        'p_image_url': imageUrl,
-        'p_community_space': communitySpace,
-        'p_media_url': mediaUrl,
-        'p_media_type': mediaType,
-        'p_media_mime_type': mediaMimeType,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'update_own_community_post',
+          params: {
+            'p_post_id': postId,
+            'p_title': title,
+            'p_body': body,
+            'p_image_url': imageUrl,
+            'p_community_space': communitySpace,
+            'p_media_url': mediaUrl,
+            'p_media_type': mediaType,
+            'p_media_mime_type': mediaMimeType,
+          },
+        );
   }
 
   Future<void> deleteOwnPost(String postId) async {
-    await _client.rpc(
-      'delete_own_community_post',
-      params: {'p_post_id': postId},
-    );
+    await _client
+        .schema('comunhao')
+        .rpc('delete_own_community_post', params: {'p_post_id': postId});
   }
 
   Future<void> moderatePost({
@@ -219,34 +227,30 @@ class CommunityFeedRepository {
     required String status,
     String? note,
   }) async {
-    await _client.rpc(
-      'moderate_community_post',
-      params: {
-        'p_post_id': postId,
-        'p_status': status,
-        'p_note': note,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'moderate_community_post',
+          params: {'p_post_id': postId, 'p_status': status, 'p_note': note},
+        );
   }
 
   Future<void> markPrayerAnswered(String postId) async {
-    await _client.rpc(
-      'mark_community_prayer_answered',
-      params: {'p_post_id': postId},
-    );
+    await _client
+        .schema('comunhao')
+        .rpc('mark_community_prayer_answered', params: {'p_post_id': postId});
   }
 
   Future<void> react({
     required String postId,
     required String reactionType,
   }) async {
-    await _client.rpc(
-      'react_to_community_post',
-      params: {
-        'p_post_id': postId,
-        'p_reaction_type': reactionType,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'react_to_community_post',
+          params: {'p_post_id': postId, 'p_reaction_type': reactionType},
+        );
   }
 
   Future<void> comment({
@@ -255,23 +259,24 @@ class CommunityFeedRepository {
     String? parentCommentId,
   }) async {
     try {
-      await _client.rpc(
-        'comment_on_community_post',
-        params: {
-          'p_post_id': postId,
-          'p_body': body,
-          'p_parent_comment_id': parentCommentId,
-        },
-      );
+      await _client
+          .schema('comunhao')
+          .rpc(
+            'comment_on_community_post',
+            params: {
+              'p_post_id': postId,
+              'p_body': body,
+              'p_parent_comment_id': parentCommentId,
+            },
+          );
     } catch (_) {
       if (parentCommentId != null) rethrow;
-      await _client.rpc(
-        'comment_on_community_post',
-        params: {
-          'p_post_id': postId,
-          'p_body': body,
-        },
-      );
+      await _client
+          .schema('comunhao')
+          .rpc(
+            'comment_on_community_post',
+            params: {'p_post_id': postId, 'p_body': body},
+          );
     }
   }
 
@@ -280,13 +285,12 @@ class CommunityFeedRepository {
     String shareTarget = 'link',
   }) async {
     try {
-      await _client.rpc(
-        'record_community_post_share',
-        params: {
-          'p_post_id': postId,
-          'p_share_target': shareTarget,
-        },
-      );
+      await _client
+          .schema('comunhao')
+          .rpc(
+            'record_community_post_share',
+            params: {'p_post_id': postId, 'p_share_target': shareTarget},
+          );
     } catch (_) {
       // Compatibility with environments where the share-tracking migration
       // has not been applied yet. Sharing the link should still work.
@@ -297,26 +301,21 @@ class CommunityFeedRepository {
     required String commentId,
     String reactionType = 'amen',
   }) async {
-    await _client.rpc(
-      'react_to_community_comment',
-      params: {
-        'p_comment_id': commentId,
-        'p_reaction_type': reactionType,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'react_to_community_comment',
+          params: {'p_comment_id': commentId, 'p_reaction_type': reactionType},
+        );
   }
 
-  Future<void> setSaved({
-    required String postId,
-    required bool saved,
-  }) async {
-    await _client.rpc(
-      'set_community_post_saved',
-      params: {
-        'p_post_id': postId,
-        'p_saved': saved,
-      },
-    );
+  Future<void> setSaved({required String postId, required bool saved}) async {
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'set_community_post_saved',
+          params: {'p_post_id': postId, 'p_saved': saved},
+        );
   }
 
   Future<void> report({
@@ -324,40 +323,37 @@ class CommunityFeedRepository {
     required String reason,
     String? details,
   }) async {
-    await _client.rpc(
-      'report_community_post',
-      params: {
-        'p_post_id': postId,
-        'p_reason': reason,
-        'p_details': details,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'report_community_post',
+          params: {
+            'p_post_id': postId,
+            'p_reason': reason,
+            'p_details': details,
+          },
+        );
   }
 
-  Future<void> setPinned({
-    required String postId,
-    required bool pinned,
-  }) async {
-    await _client.rpc(
-      'set_community_post_pinned',
-      params: {
-        'p_post_id': postId,
-        'p_pinned': pinned,
-      },
-    );
+  Future<void> setPinned({required String postId, required bool pinned}) async {
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'set_community_post_pinned',
+          params: {'p_post_id': postId, 'p_pinned': pinned},
+        );
   }
 
   Future<void> setCommentsEnabled({
     required String postId,
     required bool enabled,
   }) async {
-    await _client.rpc(
-      'set_community_post_comments_enabled',
-      params: {
-        'p_post_id': postId,
-        'p_enabled': enabled,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'set_community_post_comments_enabled',
+          params: {'p_post_id': postId, 'p_enabled': enabled},
+        );
   }
 
   Future<void> warnAuthor({
@@ -365,26 +361,24 @@ class CommunityFeedRepository {
     String? note,
     bool suspend = false,
   }) async {
-    await _client.rpc(
-      'warn_community_post_author',
-      params: {
-        'p_post_id': postId,
-        'p_note': note,
-        'p_suspend': suspend,
-      },
-    );
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'warn_community_post_author',
+          params: {'p_post_id': postId, 'p_note': note, 'p_suspend': suspend},
+        );
   }
 
   Future<List<CommunityComment>> fetchComments(String postId) async {
     List<dynamic> rows;
     try {
-      rows = await _client.rpc(
-        'get_community_post_comments',
-        params: {'p_post_id': postId},
-      );
+      rows = await _client
+          .schema('comunhao')
+          .rpc('get_community_post_comments', params: {'p_post_id': postId});
     } catch (_) {
       try {
         rows = await _client
+            .schema('comunhao')
             .from('community_post_comments')
             .select('''
               id,
@@ -400,6 +394,7 @@ class CommunityFeedRepository {
             .order('created_at');
       } catch (_) {
         rows = await _client
+            .schema('comunhao')
             .from('community_post_comments')
             .select('''
               id,
@@ -422,14 +417,19 @@ class CommunityFeedRepository {
   }
 
   Future<List<CommunityReaction>> fetchReactions(String postId) async {
-    final rows = await _client.from('community_post_reactions').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('community_post_reactions')
+        .select('''
           id,
           post_id,
           profile_id,
           reaction_type,
           created_at,
           profile:profiles(full_name, avatar_url, avatar_storage_path)
-        ''').eq('post_id', postId).order('created_at', ascending: false);
+        ''')
+        .eq('post_id', postId)
+        .order('created_at', ascending: false);
 
     final reactions = rows
         .whereType<Map<String, dynamic>>()
@@ -455,8 +455,9 @@ class CommunityFeedRepository {
     return Future.wait(
       posts.map((post) async {
         if (post.authorAvatarUrl?.trim().isNotEmpty == true) return post;
-        final signedUrl =
-            await _signedProfileMediaUrl(post.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          post.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return post;
         return CommunityPost(
           id: post.id,
@@ -501,8 +502,9 @@ class CommunityFeedRepository {
         if (comment.authorAvatarUrl?.trim().isNotEmpty == true) {
           return comment;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(comment.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          comment.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return comment;
         return CommunityComment(
           id: comment.id,
@@ -531,6 +533,7 @@ class CommunityFeedRepository {
     if (missingIds.isEmpty) return comments;
     try {
       final rows = await _client
+          .schema('comunhao')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -538,23 +541,26 @@ class CommunityFeedRepository {
         for (final row in rows.whereType<Map<String, dynamic>>())
           row['id'] as String: row,
       };
-      return comments.map((comment) {
-        final profile = profiles[comment.profileId];
-        if (profile == null) return comment;
-        return CommunityComment(
-          id: comment.id,
-          postId: comment.postId,
-          profileId: comment.profileId,
-          authorName: profile['full_name'] as String? ?? comment.authorName,
-          authorAvatarUrl:
-              profile['avatar_url'] as String? ?? comment.authorAvatarUrl,
-          authorAvatarStoragePath: profile['avatar_storage_path'] as String? ??
-              comment.authorAvatarStoragePath,
-          parentCommentId: comment.parentCommentId,
-          body: comment.body,
-          createdAt: comment.createdAt,
-        );
-      }).toList(growable: false);
+      return comments
+          .map((comment) {
+            final profile = profiles[comment.profileId];
+            if (profile == null) return comment;
+            return CommunityComment(
+              id: comment.id,
+              postId: comment.postId,
+              profileId: comment.profileId,
+              authorName: profile['full_name'] as String? ?? comment.authorName,
+              authorAvatarUrl:
+                  profile['avatar_url'] as String? ?? comment.authorAvatarUrl,
+              authorAvatarStoragePath:
+                  profile['avatar_storage_path'] as String? ??
+                  comment.authorAvatarStoragePath,
+              parentCommentId: comment.parentCommentId,
+              body: comment.body,
+              createdAt: comment.createdAt,
+            );
+          })
+          .toList(growable: false);
     } catch (_) {
       return comments;
     }
@@ -569,8 +575,9 @@ class CommunityFeedRepository {
         if (reaction.authorAvatarUrl?.trim().isNotEmpty == true) {
           return reaction;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(reaction.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          reaction.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return reaction;
         return CommunityReaction(
           id: reaction.id,
@@ -598,6 +605,7 @@ class CommunityFeedRepository {
     if (missingIds.isEmpty) return reactions;
     try {
       final rows = await _client
+          .schema('comunhao')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -605,22 +613,26 @@ class CommunityFeedRepository {
         for (final row in rows.whereType<Map<String, dynamic>>())
           row['id'] as String: row,
       };
-      return reactions.map((reaction) {
-        final profile = profiles[reaction.profileId];
-        if (profile == null) return reaction;
-        return CommunityReaction(
-          id: reaction.id,
-          postId: reaction.postId,
-          profileId: reaction.profileId,
-          authorName: profile['full_name'] as String? ?? reaction.authorName,
-          authorAvatarUrl:
-              profile['avatar_url'] as String? ?? reaction.authorAvatarUrl,
-          authorAvatarStoragePath: profile['avatar_storage_path'] as String? ??
-              reaction.authorAvatarStoragePath,
-          reactionType: reaction.reactionType,
-          createdAt: reaction.createdAt,
-        );
-      }).toList(growable: false);
+      return reactions
+          .map((reaction) {
+            final profile = profiles[reaction.profileId];
+            if (profile == null) return reaction;
+            return CommunityReaction(
+              id: reaction.id,
+              postId: reaction.postId,
+              profileId: reaction.profileId,
+              authorName:
+                  profile['full_name'] as String? ?? reaction.authorName,
+              authorAvatarUrl:
+                  profile['avatar_url'] as String? ?? reaction.authorAvatarUrl,
+              authorAvatarStoragePath:
+                  profile['avatar_storage_path'] as String? ??
+                  reaction.authorAvatarStoragePath,
+              reactionType: reaction.reactionType,
+              createdAt: reaction.createdAt,
+            );
+          })
+          .toList(growable: false);
     } catch (_) {
       return reactions;
     }
@@ -631,13 +643,12 @@ class CommunityFeedRepository {
     final ids = posts.map((post) => post.id).toList(growable: false);
     final results = await Future.wait<dynamic>([
       _client
+          .schema('comunhao')
           .from('community_post_reactions')
           .select('post_id, reaction_type')
-          .inFilter(
-            'post_id',
-            ids,
-          ),
+          .inFilter('post_id', ids),
       _client
+          .schema('comunhao')
           .from('community_post_comments')
           .select('post_id')
           .inFilter('post_id', ids)
@@ -645,18 +656,21 @@ class CommunityFeedRepository {
       _currentUserId == null
           ? Future.value(<dynamic>[])
           : _client
-              .from('community_post_reactions')
-              .select('post_id, reaction_type')
-              .inFilter('post_id', ids)
-              .eq('profile_id', _currentUserId!),
+                .schema('comunhao')
+                .from('community_post_reactions')
+                .select('post_id, reaction_type')
+                .inFilter('post_id', ids)
+                .eq('profile_id', _currentUserId!),
       _fetchSavedRows(ids),
       _fetchReportRows(ids),
       _fetchShareRows(ids),
     ]);
 
     final reactionCounts = _countByPost(results[0] as List<dynamic>);
-    final prayingCounts =
-        _countByPost(results[0] as List<dynamic>, reactionType: 'praying');
+    final prayingCounts = _countByPost(
+      results[0] as List<dynamic>,
+      reactionType: 'praying',
+    );
     final commentCounts = _countByPost(results[1] as List<dynamic>);
     final reportCounts = _countByPost(results[4] as List<dynamic>);
     final shareCounts = _countByPost(results[5] as List<dynamic>);
@@ -710,10 +724,7 @@ class CommunityFeedRepository {
         .toList(growable: false);
   }
 
-  Map<String, int> _countByPost(
-    List<dynamic> rows, {
-    String? reactionType,
-  }) {
+  Map<String, int> _countByPost(List<dynamic> rows, {String? reactionType}) {
     final counts = <String, int>{};
     for (final row in rows.whereType<Map>()) {
       if (reactionType != null && row['reaction_type'] != reactionType) {
@@ -731,6 +742,7 @@ class CommunityFeedRepository {
     if (userId == null) return <dynamic>[];
     try {
       return await _client
+          .schema('comunhao')
           .from('community_post_saved')
           .select('post_id')
           .inFilter('post_id', ids)
@@ -743,6 +755,7 @@ class CommunityFeedRepository {
   Future<List<dynamic>> _fetchReportRows(List<String> ids) async {
     try {
       return await _client
+          .schema('comunhao')
           .from('community_post_reports')
           .select('post_id')
           .inFilter('post_id', ids)
@@ -755,6 +768,7 @@ class CommunityFeedRepository {
   Future<List<dynamic>> _fetchShareRows(List<String> ids) async {
     try {
       return await _client
+          .schema('comunhao')
           .from('community_post_shares')
           .select('post_id')
           .inFilter('post_id', ids);

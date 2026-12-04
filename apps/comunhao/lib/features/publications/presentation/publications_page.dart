@@ -320,6 +320,12 @@ class _PublicationDetailPageState extends State<PublicationDetailPage> {
           SnackBar(content: Text(_publicationReactionLabel(reaction))),
         );
       }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nao foi possivel registar a reacao.')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -347,6 +353,13 @@ class _PublicationDetailPageState extends State<PublicationDetailPage> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Comentario publicado.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Nao foi possivel publicar o comentario.')),
         );
       }
     } finally {
@@ -469,7 +482,8 @@ class _PublicationDetailPageState extends State<PublicationDetailPage> {
               ),
             ),
           ],
-          if (_publication.allowComments) ...[
+          if (_publication.allowComments ||
+              _publication.status == 'published') ...[
             const SizedBox(height: 24),
             Text(
               key: _commentsKey,

@@ -1,5 +1,6 @@
 import 'package:comunhao_shared/comunhao_shared.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/utils/formatting.dart';
 import '../../../core/widgets/metric_card.dart';
@@ -33,6 +34,7 @@ class _DonationsPageState extends State<DonationsPage> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _depositController = TextEditingController();
+  final _withdrawController = TextEditingController();
 
   String _donationType = 'tithe';
   String? _selectedCampaignId;
@@ -83,6 +85,7 @@ class _DonationsPageState extends State<DonationsPage> {
   void dispose() {
     _amountController.dispose();
     _depositController.dispose();
+    _withdrawController.dispose();
     super.dispose();
   }
 
@@ -111,14 +114,30 @@ class _DonationsPageState extends State<DonationsPage> {
 
     setState(() => _submitting = true);
     try {
-      await widget.repository.depositMemberWallet(
+      final provider = wallet?.provider;
+      final phone = wallet?.phone;
+      if (provider == null || provider.isEmpty || phone == null || phone.isEmpty) {
+        throw StateError('Nao foi possivel identificar o numero ou a operadora da carteira.');
+      }
+      final checkout = await widget.repository.createMemberWalletDepositCheckout(
         amount: amount,
-        provider: wallet?.provider,
+        provider: provider,
+        phone: phone,
       );
+      final checkoutUrl = checkout['checkout_url']?.toString();
+      if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
+        final opened = await launchUrl(
+          Uri.parse(checkoutUrl),
+          mode: LaunchMode.externalApplication,
+        );
+        if (!opened) throw StateError('Nao foi possivel abrir o pagamento PaySuite.');
+      } else {
+        final status = checkout['status']?.toString() ?? 'pending';
+        _showMessage('Pagamento PaySuite criado ($status). Aguarda a confirmacao.');
+      }
       if (!mounted) return;
       _depositController.clear();
       await _refresh();
-      _showMessage('Deposito registado na tua carteira.');
     } catch (error) {
       if (!mounted) return;
       _showMessage(_friendlyError(error));
@@ -136,6 +155,46 @@ class _DonationsPageState extends State<DonationsPage> {
     await _dataFuture;
   }
 
+  Future<void> _withdrawFromWallet(MemberWalletSummary? wallet) async {
+    final amount = num.tryParse(
+      _withdrawController.text.trim().replaceAll(',', '.'),
+    );
+    final available = wallet?.availableBalance ?? 0;
+    if (amount == null || amount <= 0) {
+      _showMessage('Introduz um valor valido para levantar.');
+      return;
+    }
+    if (amount > available) {
+      _showMessage('O valor solicitado ultrapassa o saldo disponivel.');
+      return;
+    }
+    final phone = wallet?.phone;
+    if (phone == null || phone.isEmpty) {
+      _showMessage('A carteira ainda nao tem um numero confirmado.');
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await _financeRepository.createWithdrawalRequest(
+        ownerType: 'member',
+        provider: wallet?.provider ?? _provider,
+        amount: amount,
+        destinationNumber: phone,
+        churchId: widget.church.id,
+        notes: 'Levantamento solicitado pelo membro',
+      );
+      if (!mounted) return;
+      _withdrawController.clear();
+      await _refresh();
+      _showMessage('Pedido de levantamento enviado para processamento.');
+    } catch (error) {
+      if (mounted) _showMessage(_friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   Future<void> _submitDonation(List<DonationCampaign> campaigns) async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -151,6 +210,15 @@ class _DonationsPageState extends State<DonationsPage> {
     );
     if (amount == null || amount <= 0) {
       _showMessage('Introduz um valor valido.');
+      return;
+    }
+
+    final wallet = await _walletForValidation();
+    final available = wallet?.availableBalance ?? 0;
+    if (amount > available) {
+      _showMessage(
+        'Saldo insuficiente. Disponivel: ${formatMoney(available, wallet?.currency ?? 'MZN')}.',
+      );
       return;
     }
 
@@ -185,6 +253,15 @@ class _DonationsPageState extends State<DonationsPage> {
       if (mounted) {
         setState(() => _submitting = false);
       }
+    }
+  }
+
+  Future<MemberWalletSummary?> _walletForValidation() async {
+    try {
+      final data = await _dataFuture;
+      return data.wallet;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -304,14 +381,16 @@ class _DonationsPageState extends State<DonationsPage> {
               _MemberWalletCard(
                 wallet: wallet,
                 controller: _depositController,
+                withdrawController: _withdrawController,
                 busy: _submitting,
                 onDeposit: () => _depositToWallet(wallet),
+                onWithdraw: () => _withdrawFromWallet(wallet),
               ),
               const SizedBox(height: 20),
               SectionCard(
-                title: 'Carteira do membro',
+                title: 'Transferir para a igreja',
                 subtitle:
-                    'Escolha o tipo de contribuicao, a operadora e o valor. O pedido fica pendente ate confirmacao financeira.',
+                    'Escolha dizimos, ofertas ou campanhas. O valor sai do saldo disponivel da tua carteira.',
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -426,7 +505,7 @@ class _DonationsPageState extends State<DonationsPage> {
                           label: Text(
                             _submitting
                                 ? 'A ENVIAR...'
-                                : 'ENVIAR PARA CONFIRMACAO',
+                                : 'TRANSFERIR PARA A IGREJA',
                           ),
                         ),
                       ),
@@ -558,14 +637,18 @@ class _MemberWalletCard extends StatelessWidget {
   const _MemberWalletCard({
     required this.wallet,
     required this.controller,
+    required this.withdrawController,
     required this.busy,
     required this.onDeposit,
+    required this.onWithdraw,
   });
 
   final MemberWalletSummary? wallet;
   final TextEditingController controller;
+  final TextEditingController withdrawController;
   final bool busy;
   final VoidCallback onDeposit;
+  final VoidCallback onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -617,6 +700,24 @@ class _MemberWalletCard extends StatelessWidget {
               onPressed: busy ? null : onDeposit,
               icon: const Icon(Icons.account_balance_wallet_outlined),
               label: const Text('Depositar na minha conta'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: withdrawController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Valor para levantar (MZN)',
+              prefixIcon: Icon(Icons.outbound_outlined),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : onWithdraw,
+              icon: const Icon(Icons.outbound_outlined),
+              label: const Text('Levantar da minha conta'),
             ),
           ),
         ],

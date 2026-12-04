@@ -18,6 +18,7 @@ import '../features/prayer/presentation/prayer_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../features/publications/presentation/publications_page.dart';
 import '../features/requests/presentation/member_requests_page.dart';
+import '../firebase_push_bootstrap.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -51,7 +52,8 @@ class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   int _liveVersion = 0;
   String? _subscriptionStatusOverride;
-  static const _bottomPageIndexes = <int>[0, 2, 9, 8];
+  String? _avatarUrlOverride;
+  static const _bottomPageIndexes = <int>[0, 9, 6, 4];
 
   static const _sectionTitles = <String>[
     'Início',
@@ -100,6 +102,12 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+  }
+
+  void _openSupport() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const ComunhaoSupportPage(appCode: 'members'),
+    ));
   }
 
   Future<void> _handleNotificationTap(
@@ -271,8 +279,56 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    comunhaoPushEvents.addListener(_handlePushEvent);
     unawaited(_refreshSubscriptionState(showErrors: false));
     _configureRealtime();
+  }
+
+  @override
+  void dispose() {
+    comunhaoPushEvents.removeListener(_handlePushEvent);
+    _disposeRealtime();
+    super.dispose();
+  }
+
+  void _handlePushEvent() {
+    final message = comunhaoPushEvents.value;
+    if (message == null || !mounted) return;
+    comunhaoPushEvents.value = null;
+    final data = message.data;
+    final title =
+        message.notification?.title ?? data['title']?.toString() ?? 'Comunhão';
+    final body = message.notification?.body ??
+        data['body']?.toString() ??
+        data['message']?.toString() ??
+        '';
+    final reference =
+        data['reference']?.toString() ?? data['reference_label']?.toString();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(children: [
+          const Icon(Icons.auto_awesome_outlined),
+          const SizedBox(width: 8),
+          Expanded(child: Text(title)),
+        ]),
+        content: SingleChildScrollView(
+            child: Text([if (reference != null) '$reference\n', body].join())),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Fechar')),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _selectPage(reference == null ? 6 : 2);
+            },
+            icon: const Icon(Icons.volunteer_activism_outlined),
+            label: const Text('Abrir oração'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -283,12 +339,6 @@ class _AppShellState extends State<AppShell> {
       _disposeRealtime();
       _configureRealtime();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposeRealtime();
-    super.dispose();
   }
 
   void _disposeRealtime() {
@@ -641,13 +691,13 @@ class _AppShellState extends State<AppShell> {
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_comments',
         callback: (_) => _scheduleLiveRefresh(),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_reactions',
         callback: (_) => _scheduleLiveRefresh(),
       )
@@ -731,12 +781,15 @@ class _AppShellState extends State<AppShell> {
         darkMode: widget.darkMode,
         onDarkModeChanged: widget.onDarkModeChanged,
         onDeleteAccount: widget.onDeleteAccount,
+        onSignOut: widget.onSignOut,
+        onProfileUpdated: (url) => setState(() => _avatarUrlOverride = url),
       ),
-      CommunityFeedPage(
+      _ComunhaoHubPage(
         key: ValueKey('community-$_liveVersion'),
         church: widget.church,
         member: widget.currentMember,
-        repository: widget.repository,
+        onOpenCommunity: () => _selectPage(3),
+        onOpenBible: () => _selectPage(2),
       ),
       BiblePage(
         key: ValueKey('bible-plan-$_liveVersion'),
@@ -752,12 +805,29 @@ class _AppShellState extends State<AppShell> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: 'Abrir menu',
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
         title: _GreetingTitle(
           title: appBarTitle,
           name: widget.currentMember.fullName,
         ),
         actions: [
+          _ProfileHeaderAvatar(
+            imageUrl: _avatarUrlOverride ?? widget.currentMember.avatarUrl,
+            fallbackIcon: Icons.person_outline,
+            tooltip: widget.currentMember.fullName,
+          ),
           NotificationBell(onNotificationTap: _handleNotificationTap),
+          IconButton(
+            tooltip: 'Suporte',
+            onPressed: _openSupport,
+            icon: const Icon(Icons.support_agent_outlined),
+          ),
           IconButton(
             tooltip: 'Termos e privacidade',
             onPressed: _openLegalDocuments,
@@ -926,6 +996,14 @@ class _AppShellState extends State<AppShell> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.support_agent_outlined),
+                title: const Text('Suporte da Central'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _openSupport();
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.logout),
                 title: const Text('Sair'),
                 onTap: () async {
@@ -1065,12 +1143,6 @@ class _GreetingTitle extends StatelessWidget {
   final String title;
   final String name;
 
-  String get _firstName {
-    final clean = name.trim();
-    if (clean.isEmpty) return 'membro';
-    return clean.split(RegExp(r'\s+')).first;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -1083,7 +1155,7 @@ class _GreetingTitle extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         Text(
-          'A paz do Senhor, $_firstName!',
+          name.trim().isEmpty ? 'Membro' : name.trim(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -1091,6 +1163,106 @@ class _GreetingTitle extends StatelessWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+class _ProfileHeaderAvatar extends StatelessWidget {
+  const _ProfileHeaderAvatar({
+    required this.imageUrl,
+    required this.fallbackIcon,
+    required this.tooltip,
+  });
+
+  final String? imageUrl;
+  final IconData fallbackIcon;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim();
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Tooltip(
+        message: tooltip,
+        child: CircleAvatar(
+          backgroundImage:
+              url == null || url.isEmpty ? null : NetworkImage(url),
+          child: url == null || url.isEmpty ? Icon(fallbackIcon) : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _ComunhaoHubPage extends StatelessWidget {
+  const _ComunhaoHubPage({
+    required this.church,
+    required this.member,
+    required this.onOpenCommunity,
+    required this.onOpenBible,
+    super.key,
+  });
+
+  final ChurchBranding church;
+  final ChurchMember member;
+  final VoidCallback onOpenCommunity;
+  final VoidCallback onOpenBible;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Comunhão', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        Text('Cresce na fé e participa na vida da ${church.name}.'),
+        const SizedBox(height: 24),
+        _HubActionCard(
+          icon: Icons.groups_2_outlined,
+          title: 'Comunidade',
+          subtitle: 'Publicações, avisos e interação com a igreja.',
+          onTap: onOpenCommunity,
+        ),
+        const SizedBox(height: 14),
+        _HubActionCard(
+          icon: Icons.menu_book_outlined,
+          title: 'Bíblia',
+          subtitle: 'Leitura, planos e estudo da Palavra.',
+          onTap: onOpenBible,
+        ),
+      ],
+    );
+  }
+}
+
+class _HubActionCard extends StatelessWidget {
+  const _HubActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(18),
+        leading: CircleAvatar(child: Icon(icon)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(subtitle),
+        ),
+        trailing: const Icon(Icons.arrow_forward_ios, size: 18),
+        onTap: onTap,
+      ),
     );
   }
 }

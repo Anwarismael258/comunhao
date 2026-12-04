@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/daily_scripture_content.dart';
 import '../repositories/daily_scripture_repository.dart';
@@ -11,6 +12,8 @@ class DailyScriptureSplashCard extends StatefulWidget {
     this.personName,
     this.logoAssetPath,
     this.compact = false,
+    this.onOpenPrayer,
+    this.showCloseButton = false,
   });
 
   final DailyScriptureRepository? repository;
@@ -18,6 +21,8 @@ class DailyScriptureSplashCard extends StatefulWidget {
   final String? personName;
   final String? logoAssetPath;
   final bool compact;
+  final VoidCallback? onOpenPrayer;
+  final bool showCloseButton;
 
   @override
   State<DailyScriptureSplashCard> createState() =>
@@ -27,16 +32,42 @@ class DailyScriptureSplashCard extends StatefulWidget {
 class _DailyScriptureSplashCardState extends State<DailyScriptureSplashCard> {
   late final DailyScriptureRepository _repository;
   late Future<DailyScriptureContent> _future;
+  bool _dismissed = false;
+  bool _readToday = false;
+  bool _prayedToday = false;
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? DailyScriptureRepository();
     _future = _repository.fetchToday(churchId: widget.churchId);
+    _loadJourney();
+  }
+
+  Future<void> _loadJourney() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = DateTime.now().toIso8601String().substring(0, 10);
+    if (!mounted) return;
+    setState(() {
+      _readToday = prefs.getString('comunhao_read_day') == key;
+      _prayedToday = prefs.getString('comunhao_prayed_day') == key;
+    });
+  }
+
+  Future<void> _markJourney(String type) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = DateTime.now().toIso8601String().substring(0, 10);
+    await prefs.setString('comunhao_${type}_day', key);
+    if (!mounted) return;
+    setState(() {
+      if (type == 'read') _readToday = true;
+      if (type == 'prayed') _prayedToday = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_dismissed) return const SizedBox.shrink();
     return FutureBuilder<DailyScriptureContent>(
       future: _future,
       builder: (context, snapshot) {
@@ -86,6 +117,13 @@ class _DailyScriptureSplashCardState extends State<DailyScriptureSplashCard> {
                             );
                           });
                         },
+                        onClose: widget.showCloseButton
+                            ? () => setState(() => _dismissed = true)
+                            : null,
+                        onOpenPrayer: widget.onOpenPrayer,
+                        readToday: _readToday,
+                        prayedToday: _prayedToday,
+                        onMarkJourney: _markJourney,
                       ),
               ),
             ],
@@ -109,6 +147,11 @@ class _LoadedSplash extends StatelessWidget {
     required this.personName,
     required this.logoAssetPath,
     required this.onRefresh,
+    required this.onClose,
+    required this.onOpenPrayer,
+    required this.readToday,
+    required this.prayedToday,
+    required this.onMarkJourney,
   });
 
   final DailyScriptureContent content;
@@ -116,6 +159,11 @@ class _LoadedSplash extends StatelessWidget {
   final String? personName;
   final String? logoAssetPath;
   final VoidCallback onRefresh;
+  final VoidCallback? onClose;
+  final VoidCallback? onOpenPrayer;
+  final bool readToday;
+  final bool prayedToday;
+  final Future<void> Function(String type) onMarkJourney;
 
   @override
   Widget build(BuildContext context) {
@@ -146,6 +194,12 @@ class _LoadedSplash extends StatelessWidget {
               onPressed: onRefresh,
               icon: const Icon(Icons.refresh, color: Colors.white),
             ),
+            if (onClose != null)
+              IconButton(
+                tooltip: 'Fechar',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -184,6 +238,29 @@ class _LoadedSplash extends StatelessWidget {
             if (content.isCampaignOverride)
               const _SplashChip(label: 'campanha da igreja'),
             if (content.isFallback) const _SplashChip(label: 'cache/fallback'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: readToday ? null : () => onMarkJourney('read'),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: Text(readToday ? 'Li hoje ✓' : 'Marcar como lido'),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+            ),
+            FilledButton.icon(
+              onPressed: onOpenPrayer == null
+                  ? null
+                  : () {
+                      onOpenPrayer!();
+                      onMarkJourney('prayed');
+                    },
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              label: Text(prayedToday ? 'Orei hoje ✓' : 'Abrir oração'),
+            ),
           ],
         ),
         if (!compact) ...[

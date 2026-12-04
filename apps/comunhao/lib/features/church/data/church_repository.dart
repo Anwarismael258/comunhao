@@ -43,6 +43,11 @@ abstract class ChurchRepository {
     required num amount,
     String? provider,
   });
+  Future<Map<String, dynamic>> createMemberWalletDepositCheckout({
+    required num amount,
+    required String provider,
+    required String phone,
+  });
   Future<List<MemberDonationRecord>> fetchOwnDonations(String churchId);
   Future<List<MemberPrayerRequest>> fetchOwnPrayerRequests(String churchId);
   Future<List<MemberPrayerRequest>> fetchPrayerFeed(String churchId);
@@ -130,7 +135,7 @@ class SupabaseChurchRepository implements ChurchRepository {
     String? query,
     bool activeOnly = true,
   }) async {
-    final request = _client.from('churches').select(select);
+    final request = _client.schema('comunhao').from('churches').select(select);
 
     if (activeOnly) {
       request.eq('active', true);
@@ -155,7 +160,7 @@ class SupabaseChurchRepository implements ChurchRepository {
         : normalizedQuery;
 
     try {
-      final rows = await _client.rpc(
+      final rows = await _client.schema('comunhao').rpc(
         'list_public_churches_with_member_counts',
         params: {
           'p_query': effectiveQuery,
@@ -287,6 +292,7 @@ class SupabaseChurchRepository implements ChurchRepository {
   @override
   Future<List<ChurchBranding>> fetchChurchesForUser(String userId) async {
     final rows = await _client
+        .schema('comunhao')
         .from('memberships')
         .select('''
           role,
@@ -312,7 +318,7 @@ class SupabaseChurchRepository implements ChurchRepository {
   @override
   Future<ChurchMember?> fetchMemberForUser(String userId,
       {String? churchId}) async {
-    var request = _client.from('memberships').select('''
+    var request = _client.schema('comunhao').from('memberships').select('''
           id,
           church_id,
           profile_id,
@@ -357,7 +363,7 @@ class SupabaseChurchRepository implements ChurchRepository {
 
   @override
   Future<ChurchMember> requestMembership(String churchId) async {
-    final row = await _client.rpc(
+    final row = await _client.schema('comunhao').rpc(
       'request_comunhao_membership',
       params: {'p_church_id': churchId},
     );
@@ -375,7 +381,7 @@ class SupabaseChurchRepository implements ChurchRepository {
     if (cleanToken.isEmpty) {
       throw ArgumentError('Introduz o codigo do convite.');
     }
-    final row = await _client.rpc(
+    final row = await _client.schema('comunhao').rpc(
       'accept_comunhao_invite',
       params: {'p_token': cleanToken},
     );
@@ -645,7 +651,9 @@ class SupabaseChurchRepository implements ChurchRepository {
 
   @override
   Future<MemberWalletSummary?> fetchMemberWallet() async {
-    final row = await _client.rpc('get_member_wallet_summary');
+    final row = await _client.schema('comunhao').rpc(
+          'get_member_wallet_summary',
+        );
     if (row == null) {
       return null;
     }
@@ -673,7 +681,7 @@ class SupabaseChurchRepository implements ChurchRepository {
     required num amount,
     String? provider,
   }) async {
-    final row = await _client.rpc(
+    final row = await _client.schema('comunhao').rpc(
       'deposit_member_wallet',
       params: {
         'p_amount': amount,
@@ -681,6 +689,28 @@ class SupabaseChurchRepository implements ChurchRepository {
       },
     );
     return MemberWalletSummary.fromMap(Map<String, dynamic>.from(row as Map));
+  }
+
+  @override
+  Future<Map<String, dynamic>> createMemberWalletDepositCheckout({
+    required num amount,
+    required String provider,
+    required String phone,
+  }) async {
+    final response = await _client.functions.invoke(
+      'comunhao-create-paysuite-checkout',
+      body: {
+        'amount': amount,
+        'provider': provider,
+        'phone_number': phone,
+        'description': 'Deposito na carteira Comunhao',
+      },
+    );
+    final data = response.data;
+    if (data is! Map) throw StateError('Resposta invalida da PaySuite.');
+    final result = Map<String, dynamic>.from(data);
+    if (result['error'] != null) throw StateError(result['error'].toString());
+    return result;
   }
 
   @override
@@ -777,6 +807,7 @@ class SupabaseChurchRepository implements ChurchRepository {
     }
 
     final rows = await _client
+        .schema('public')
         .from('prayer_requests')
         .select('''
           church_id,
@@ -806,6 +837,7 @@ class SupabaseChurchRepository implements ChurchRepository {
   @override
   Future<List<MemberPrayerRequest>> fetchPrayerFeed(String churchId) async {
     final rows = await _client
+        .schema('public')
         .from('prayer_requests')
         .select('''
           church_id,
@@ -845,7 +877,7 @@ class SupabaseChurchRepository implements ChurchRepository {
     final normalizedVisibility =
         visibility == 'anonymous' ? 'anonymous' : visibility;
     final isPrivate = normalizedVisibility == 'private';
-    final row = await _client.from('prayer_requests').insert({
+    final row = await _client.schema('public').from('prayer_requests').insert({
       'church_id': churchId,
       'profile_id': _client.auth.currentUser?.id,
       'title': title.trim(),
@@ -877,14 +909,19 @@ class SupabaseChurchRepository implements ChurchRepository {
   @override
   Future<List<PrayerResponse>> fetchPrayerResponses(
       String prayerRequestId) async {
-    final rows = await _client.from('prayer_request_responses').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('prayer_request_responses')
+        .select('''
           id,
           prayer_request_id,
           church_id,
           responder_profile_id,
           body,
           created_at
-        ''').eq('prayer_request_id', prayerRequestId).order('created_at');
+        ''')
+        .eq('prayer_request_id', prayerRequestId)
+        .order('created_at');
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -897,7 +934,10 @@ class SupabaseChurchRepository implements ChurchRepository {
     required String prayerRequestId,
     required String body,
   }) async {
-    final row = await _client.from('prayer_request_responses').insert({
+    final row = await _client
+        .schema('comunhao')
+        .from('prayer_request_responses')
+        .insert({
       'prayer_request_id': prayerRequestId,
       'responder_profile_id': _currentUserId,
       'body': body.trim(),
@@ -1174,6 +1214,20 @@ class DemoChurchRepository implements ChurchRepository {
       provider: provider ?? 'mpesa',
     );
   }
+
+  @override
+  Future<Map<String, dynamic>> createMemberWalletDepositCheckout({
+    required num amount,
+    required String provider,
+    required String phone,
+  }) async =>
+      {
+        'success': true,
+        'status': 'demo',
+        'amount': amount,
+        'provider': provider,
+        'phone_number': phone,
+      };
 
   @override
   Future<List<DonationCampaign>> fetchActiveCampaigns(String churchId) async {

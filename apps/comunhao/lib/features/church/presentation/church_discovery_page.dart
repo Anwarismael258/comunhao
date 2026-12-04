@@ -19,6 +19,34 @@ class ChurchDiscoveryPage extends StatefulWidget {
   State<ChurchDiscoveryPage> createState() => _ChurchDiscoveryPageState();
 }
 
+class _ChurchLogoAvatar extends StatelessWidget {
+  const _ChurchLogoAvatar({this.logoUrl});
+
+  final String? logoUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = logoUrl?.trim();
+    if (value == null || value.isEmpty) {
+      return const CircleAvatar(
+        backgroundColor: Color(0xFFFFF5DE),
+        child: Icon(Icons.church_outlined, color: Color(0xFF082A62)),
+      );
+    }
+    if (value.startsWith('assets/')) {
+      return CircleAvatar(
+        backgroundColor: const Color(0xFFFFF5DE),
+        backgroundImage: AssetImage(value),
+      );
+    }
+    return CircleAvatar(
+      backgroundColor: const Color(0xFFFFF5DE),
+      backgroundImage: NetworkImage(value),
+      onBackgroundImageError: (_, __) {},
+    );
+  }
+}
+
 class _ChurchDiscoveryPageState extends State<ChurchDiscoveryPage> {
   final _queryController = TextEditingController();
   Future<List<ChurchBranding>>? _churches;
@@ -213,10 +241,7 @@ class _ChurchDiscoveryPageState extends State<ChurchDiscoveryPage> {
                                               : const Color(0x33253B66),
                                           width: selected ? 2 : 1)),
                                   child: Row(children: [
-                                    const CircleAvatar(
-                                        backgroundColor: Color(0xFFFFF5DE),
-                                        child: Icon(Icons.church_outlined,
-                                            color: Color(0xFF082A62))),
+                                    _ChurchLogoAvatar(logoUrl: church.logoUrl),
                                     const SizedBox(width: 12),
                                     Expanded(
                                         child: Column(
@@ -309,8 +334,7 @@ class ChurchSwitcherPage extends StatelessWidget {
               itemBuilder: (context, index) {
                 final church = churches[index];
                 return ListTile(
-                  leading:
-                      const CircleAvatar(child: Icon(Icons.church_outlined)),
+                  leading: _ChurchLogoAvatar(logoUrl: church.logoUrl),
                   title: Text(church.name),
                   subtitle: Text(church.locationLabel),
                   trailing: const Icon(Icons.chevron_right),

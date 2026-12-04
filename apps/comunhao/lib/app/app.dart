@@ -104,12 +104,19 @@ class _ChurchAppState extends State<ChurchApp> with WidgetsBindingObserver {
         // This RPC can only grant the baseline platform member role for the
         // authenticated account; church roles remain managed server-side.
         try {
-          await Supabase.instance.client.rpc('ensure_comunhao_member_role');
+          await Supabase.instance.client
+              .schema('comunhao')
+              .rpc('ensure_comunhao_member_role');
         } catch (_) {
           // Keep existing accounts usable until the additive migration reaches
           // the configured central project.
         }
-        final storedChurch = await _resolveStoredChurch();
+        ChurchBranding? storedChurch;
+        try {
+          storedChurch = await _resolveStoredChurch();
+        } catch (_) {
+          storedChurch = null;
+        }
         final metadata = user.userMetadata;
         final metadataChurchId = metadata?['church_id'] as String?;
         final metadataSlug = metadata?['church_slug'] as String?;
@@ -117,8 +124,13 @@ class _ChurchAppState extends State<ChurchApp> with WidgetsBindingObserver {
           church =
               await _churchRepository.fetchChurchBySlug(metadataSlug.trim());
         }
-        final membershipChurches =
-            await _churchRepository.fetchChurchesForUser(user.id);
+        List<ChurchBranding> membershipChurches = const [];
+        try {
+          membershipChurches =
+              await _churchRepository.fetchChurchesForUser(user.id);
+        } catch (_) {
+          membershipChurches = const [];
+        }
         final preferredMemberships = membershipChurches
             .where((candidate) => candidate.id == storedChurch?.id)
             .toList(growable: false);
@@ -127,19 +139,33 @@ class _ChurchAppState extends State<ChurchApp> with WidgetsBindingObserver {
                 : preferredMemberships.first) ??
             church;
         church ??= await _resolveTestChurchForKnownMember(user);
-        member = await _churchRepository.fetchMemberForUser(user.id,
-            churchId: church?.id);
+        try {
+          member = await _churchRepository.fetchMemberForUser(user.id,
+              churchId: church?.id);
+        } catch (_) {
+          member = null;
+        }
         if (member == null &&
             church != null &&
-            (metadataChurchId == church.id ||
+            (membershipChurches
+                    .any((candidate) => candidate.id == church!.id) ||
+                metadataChurchId == church.id ||
                 metadataSlug == church.slug ||
                 _isKnownDeligoMember(user))) {
           member = _memberFromAuthenticatedUser(user, church);
         }
       }
 
-      church ??= await _resolveStoredChurch();
-      church ??= await _resolveDefinedChurch();
+      if (church == null) {
+        try {
+          church = await _resolveStoredChurch();
+        } catch (_) {}
+      }
+      if (church == null) {
+        try {
+          church = await _resolveDefinedChurch();
+        } catch (_) {}
+      }
 
       if (!mounted) {
         return;

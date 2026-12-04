@@ -396,6 +396,16 @@ class _FakeAuthRepository implements ComunhaoAuthRepository {
   Future<void> resendPhoneOtp({required String phone}) async {}
 
   @override
+  Future<void> requestPasswordResetOtp({required String phone}) async {}
+
+  @override
+  Future<void> resetPasswordWithOtp({
+    required String phone,
+    required String token,
+    required String newPassword,
+  }) async {}
+
+  @override
   Future<AuthResponse> signInWithPhone({
     required String phone,
     required String password,

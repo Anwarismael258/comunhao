@@ -129,7 +129,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     required String ownerType,
     String? churchId,
   }) async {
-    final rows = await _client.rpc(
+    final rows = await _client.schema('comunhao').rpc(
       'get_wallet_dashboard',
       params: {
         'p_owner_type': ownerType,
@@ -149,7 +149,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     String? churchId,
     int limit = 50,
   }) async {
-    final rows = await _client.rpc(
+    final rows = await _client.schema('comunhao').rpc(
       'get_wallet_ledger',
       params: {
         'p_owner_type': ownerType,
@@ -170,7 +170,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     String? churchId,
     int limit = 50,
   }) async {
-    final rows = await _client.rpc(
+    final rows = await _client.schema('comunhao').rpc(
       'get_wallet_withdrawal_requests',
       params: {
         'p_owner_type': ownerType,
@@ -190,7 +190,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     required String churchId,
     bool includeDemo = false,
   }) async {
-    final row = await _client.rpc(
+    final row = await _client.schema('comunhao').rpc(
       'get_church_finance_snapshot',
       params: {
         'p_church_id': churchId,
@@ -207,7 +207,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     int limit = 100,
     String? status,
   }) async {
-    final rows = await _client.rpc(
+    final rows = await _client.schema('comunhao').rpc(
       'get_church_contributions',
       params: {
         'p_church_id': churchId,
@@ -238,7 +238,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     bool confirmImmediately = false,
     String? idempotencyKey,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'create_church_contribution',
       params: {
         'p_church_id': churchId,
@@ -266,7 +266,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     String? internalNote,
     String? idempotencyKey,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'confirm_church_contribution',
       params: {
         'p_donation_id': donationId,
@@ -283,7 +283,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     required String donationId,
     required String reason,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'reject_church_contribution',
       params: {
         'p_donation_id': donationId,
@@ -302,7 +302,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     required String provider,
     String? campaignId,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'record_member_donation',
       params: {
         'p_church_id': churchId,
@@ -323,7 +323,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     String entryType = 'subscription_payment',
     String? description,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'record_platform_wallet_revenue',
       params: {
         'p_provider': provider,
@@ -359,7 +359,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     String? churchId,
     String? notes,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'create_wallet_withdrawal_request',
       params: {
         'p_owner_type': ownerType,
@@ -397,7 +397,7 @@ class SupabaseFinanceRepository implements FinanceRepository {
     required String status,
     String? notes,
   }) async {
-    final result = await _client.rpc(
+    final result = await _client.schema('comunhao').rpc(
       'review_wallet_withdrawal_request',
       params: {
         'p_request_id': requestId,

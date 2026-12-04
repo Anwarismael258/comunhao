@@ -7,6 +7,7 @@ const comunhaoCompanyName = 'DeliGo Triunfal, Lda.';
 const comunhaoLocation = 'Maputo • Moçambique';
 const comunhaoPrimaryContact = 'Anwar Abubacar Ismael';
 const comunhaoContacts = '+258 84 113 0015 • +258 87 768 8695';
+const comunhaoInstitutionalSite = 'https://deligotriunfal.site';
 
 class ComunhaoFooter extends StatelessWidget {
   const ComunhaoFooter({
@@ -41,6 +42,11 @@ class ComunhaoFooter extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
+          ),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: () {},
+            child: Text('Site institucional: deligotriunfal.site', style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary, decoration: TextDecoration.underline)),
           ),
           if (!compact) ...[
             const SizedBox(height: 4),

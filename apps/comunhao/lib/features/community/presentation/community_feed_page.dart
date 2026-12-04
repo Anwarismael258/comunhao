@@ -87,16 +87,25 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
   Future<_CommunityFeedData> _load() async {
     await _loadLocalState();
     final results = await Future.wait<dynamic>([
-      widget.repository.fetchAnnouncements(widget.church.id),
-      widget.repository.fetchUpcomingEvents(widget.church.id),
-      widget.repository.fetchPrayerFeed(widget.church.id),
-      widget.repository.fetchUpcomingBirthdays(widget.church.id, limit: 12),
-      PublicationRepository().fetchMemberFeed(widget.church.id),
-      _feedRepository.fetchFeed(widget.church.id),
-      _feedRepository.fetchOwnPosts(widget.church.id),
-      widget.repository.fetchActiveCampaigns(widget.church.id),
-      _fetchKnownMembers(),
-      _fetchChurchActorProfileIds(),
+      _safeLoad(widget.repository.fetchAnnouncements(widget.church.id),
+          const <ChurchAnnouncement>[]),
+      _safeLoad(widget.repository.fetchUpcomingEvents(widget.church.id),
+          const <ChurchEvent>[]),
+      _safeLoad(widget.repository.fetchPrayerFeed(widget.church.id),
+          const <MemberPrayerRequest>[]),
+      _safeLoad(
+          widget.repository.fetchUpcomingBirthdays(widget.church.id, limit: 12),
+          const <ChurchBirthday>[]),
+      _safeLoad(PublicationRepository().fetchMemberFeed(widget.church.id),
+          const <PastoralPublication>[]),
+      _safeLoad(
+          _feedRepository.fetchFeed(widget.church.id), const <CommunityPost>[]),
+      _safeLoad(_feedRepository.fetchOwnPosts(widget.church.id),
+          const <CommunityPost>[]),
+      _safeLoad(widget.repository.fetchActiveCampaigns(widget.church.id),
+          const <DonationCampaign>[]),
+      _safeLoad(_fetchKnownMembers(), const <ChurchMember>[]),
+      _safeLoad(_fetchChurchActorProfileIds(), <String>{}),
     ]);
     final knownMembers = results[8] as List<ChurchMember>;
     _knownMembersById = {
@@ -119,6 +128,14 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
       campaigns: results[7] as List<DonationCampaign>,
       members: knownMembers,
     );
+  }
+
+  Future<T> _safeLoad<T>(Future<T> future, T fallback) async {
+    try {
+      return await future;
+    } catch (_) {
+      return fallback;
+    }
   }
 
   Future<List<ChurchMember>> _fetchKnownMembers() async {
@@ -267,7 +284,7 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publications',
         filter: PostgresChangeFilter(
           type: PostgresChangeFilterType.eq,
@@ -278,13 +295,13 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_comments',
         callback: (_) => _scheduleRefresh(),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'comunhao',
+        schema: 'public',
         table: 'pastoral_publication_reactions',
         callback: (_) => _scheduleRefresh(),
       )
@@ -855,20 +872,30 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
   }
 
   Future<void> _react(_FeedItem item, String reaction) async {
-    final postId = item.communityPostId;
-    final publicationId = item.publicationId;
-    if (postId != null) {
-      await _feedRepository.react(postId: postId, reactionType: reaction);
-    } else if (publicationId != null) {
-      await PublicationRepository().react(publicationId, reaction);
-    } else {
-      return;
+    try {
+      final postId = item.communityPostId;
+      final publicationId = item.publicationId;
+      if (postId != null) {
+        await _feedRepository.react(postId: postId, reactionType: reaction);
+      } else if (publicationId != null) {
+        await PublicationRepository().react(publicationId, reaction);
+      } else {
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_reactionConfirmation(reaction))),
+      );
+      await _refresh();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('Nao foi possivel registar esta reacao. Tente novamente.'),
+        ),
+      );
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_reactionConfirmation(reaction))),
-    );
-    await _refresh();
   }
 
   Future<void> _toggleSaved(_FeedItem item) async {
@@ -2572,7 +2599,9 @@ class _FeedCard extends StatelessWidget {
                   child: _FeedActionButton(
                     icon: Icons.chat_bubble_outline,
                     label: 'Comentar',
-                    onTap: item.commentsEnabled ? onComment : null,
+                    onTap: item.type == 'publication' || item.commentsEnabled
+                        ? onComment
+                        : null,
                   ),
                 ),
                 Expanded(
@@ -2642,7 +2671,7 @@ class _FeedCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (!item.commentsEnabled) ...[
+            if (!item.commentsEnabled && item.type != 'publication') ...[
               const SizedBox(height: 8),
               const Chip(label: Text('Coment\u00e1rios desativados')),
             ],

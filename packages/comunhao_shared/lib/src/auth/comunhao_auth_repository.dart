@@ -23,8 +23,13 @@ abstract class ComunhaoAuthRepository {
     required String token,
   });
 
-  Future<void> resendPhoneOtp({
+  Future<void> resendPhoneOtp({required String phone});
+
+  Future<void> requestPasswordResetOtp({required String phone});
+  Future<void> resetPasswordWithOtp({
     required String phone,
+    required String token,
+    required String newPassword,
   });
 
   Future<void> deleteAccount();
@@ -34,7 +39,7 @@ abstract class ComunhaoAuthRepository {
 
 class SupabaseComunhaoAuthRepository implements ComunhaoAuthRepository {
   SupabaseComunhaoAuthRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
   final Map<String, String> _pendingPasswords = <String, String>{};
@@ -71,14 +76,15 @@ class SupabaseComunhaoAuthRepository implements ComunhaoAuthRepository {
     String? birthDate,
     Map<String, dynamic> metadata = const {},
   }) async {
-    await _client.rpc(
+    await _client.schema('comunhao').rpc(
       'register_phone_auth_user',
       params: {
         'p_full_name': fullName,
         'p_phone': phone,
         'p_password': password,
-        'p_birth_date':
-            birthDate == null || birthDate.isEmpty ? null : birthDate,
+        'p_birth_date': birthDate == null || birthDate.isEmpty
+            ? null
+            : birthDate,
         'p_metadata': metadata,
       },
     );
@@ -112,12 +118,9 @@ class SupabaseComunhaoAuthRepository implements ComunhaoAuthRepository {
     required String phone,
     required String token,
   }) async {
-    await _client.rpc(
+    await _client.schema('comunhao').rpc(
       'verify_phone_auth_otp_v2',
-      params: {
-        'p_phone': phone,
-        'p_token': token,
-      },
+      params: {'p_phone': phone, 'p_token': token},
     );
 
     String? password;
@@ -151,14 +154,33 @@ class SupabaseComunhaoAuthRepository implements ComunhaoAuthRepository {
   }
 
   @override
-  Future<void> resendPhoneOtp({
+  Future<void> resendPhoneOtp({required String phone}) async {
+    await _client.schema('comunhao').rpc(
+      'request_phone_auth_otp',
+      params: {'p_phone': phone, 'p_purpose': 'signup'},
+    );
+  }
+
+  @override
+  Future<void> requestPasswordResetOtp({required String phone}) async {
+    await _client.rpc(
+      'request_phone_password_reset_otp',
+      params: {'p_phone': phone},
+    );
+  }
+
+  @override
+  Future<void> resetPasswordWithOtp({
     required String phone,
+    required String token,
+    required String newPassword,
   }) async {
     await _client.rpc(
-      'request_phone_auth_otp',
+      'reset_phone_password_with_otp',
       params: {
         'p_phone': phone,
-        'p_purpose': 'signup',
+        'p_token': token,
+        'p_new_password': newPassword,
       },
     );
   }

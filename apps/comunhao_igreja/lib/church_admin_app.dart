@@ -3104,9 +3104,15 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
       ),
       home: Scaffold(
         appBar: AppBar(
+          leading: _ProfileHeaderAvatar(
+            imageUrl: _managedChurch?.logoUrl,
+            fallbackIcon: Icons.church_outlined,
+            tooltip: _managedChurch?.name ?? 'Igreja',
+            onTap: _managedChurch == null ? null : _openChurchProfile,
+          ),
           title: _GreetingTitle(
             title: _currentUser == null ? 'Comunhão Igreja' : _titleForTab(),
-            name: _currentDisplayName,
+            name: _managedChurch?.name ?? _currentDisplayName,
           ),
           actions: [
             IconButton(
@@ -3143,6 +3149,21 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
                 );
               },
               icon: const Icon(Icons.info_outline),
+            ),
+            if (_currentUser != null && _managedChurch != null)
+              IconButton(
+                tooltip: 'Perfil da igreja',
+                onPressed: _openChurchProfile,
+                icon: const Icon(Icons.account_circle_outlined),
+              ),
+            IconButton(
+              tooltip: 'Suporte da Central',
+              onPressed: () {
+                _navigatorKey.currentState?.push(MaterialPageRoute<void>(
+                  builder: (_) => const ComunhaoSupportPage(appCode: 'church'),
+                ));
+              },
+              icon: const Icon(Icons.support_agent_outlined),
             ),
             if (_currentUser != null)
               NotificationBell(onNotificationTap: _handleNotificationTap),
@@ -3241,6 +3262,21 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
       7 => 'ERP da Igreja',
       _ => 'Comunhão Igreja',
     };
+  }
+
+  void _openChurchProfile() {
+    if (_managedChurch == null) return;
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Perfil da igreja')),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [_buildApplicationTab()],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildAuthBody() {
@@ -3556,10 +3592,74 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
               child: const Text('ENTRAR COMO IGREJA'),
             ),
           ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _busy ? null : _forgotPassword,
+              child: const Text('Esqueci a palavra-passe'),
+            ),
+          ),
           const ComunhaoFooter(compact: true),
         ],
       ),
     );
+  }
+
+  Future<void> _forgotPassword() async {
+    final phone = TextEditingController(text: _loginPhoneController.text);
+    final otp = TextEditingController();
+    final password = TextEditingController();
+    final submit = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Recuperar palavra-passe'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Numero do gestor')),
+          TextField(
+              controller: otp,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Codigo SMS')),
+          TextField(
+              controller: password,
+              obscureText: true,
+              decoration:
+                  const InputDecoration(labelText: 'Nova palavra-passe')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () async {
+                try {
+                  await _authRepository.requestPasswordResetOtp(
+                      phone: normalizePhone(phone.text));
+                  _showMessage('Codigo enviado por SMS.');
+                } catch (error) {
+                  _showMessage(_friendlyError(error));
+                }
+              },
+              child: const Text('Enviar codigo')),
+          FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (submit == true) {
+      try {
+        await _authRepository.resetPasswordWithOtp(
+            phone: normalizePhone(phone.text),
+            token: otp.text.trim(),
+            newPassword: password.text);
+        _showMessage('Palavra-passe atualizada.');
+      } catch (error) {
+        _showMessage(_friendlyError(error));
+      }
+    }
+    phone.dispose();
+    otp.dispose();
+    password.dispose();
   }
 
   Widget _buildBackofficeBody() {
@@ -3640,7 +3740,10 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
           repository: _backofficeRepository,
           plans: _plans,
           requests: _subscriptionRequests,
-          currentPhone: _currentPhone,
+          // PaySuite usa o numero de recebimento da igreja, nao o OTP do pastor.
+          currentPhone: church.phone?.trim().isNotEmpty == true
+              ? church.phone!.trim()
+              : _currentPhone,
           showMessage: _showMessage,
           onChanged: _refreshData,
           initialCheckoutPlanCode: _pendingCheckoutPlanCode,
@@ -4197,6 +4300,19 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
             subtitle: 'Visão da igreja, publicações e cuidado pastoral.',
           )
         else
+          const SizedBox.shrink(),
+        if (church != null) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _openChurchProfile,
+              icon: const Icon(Icons.account_circle_outlined),
+              label: const Text('Abrir perfil da igreja'),
+            ),
+          ),
+        ],
+        if (church == null)
           const WorkspaceHero(
             surface: ComunhaoSurface.churchAdmin,
             title: 'Comunhao Igreja',
@@ -5368,7 +5484,10 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
       campaigns: _campaigns,
       plans: _plans,
       subscriptionRequests: _subscriptionRequests,
-      currentPhone: _currentPhone,
+      // Levantamentos e pagamentos devem seguir o numero atualizado no perfil.
+      currentPhone: church.phone?.trim().isNotEmpty == true
+          ? church.phone!.trim()
+          : _currentPhone,
       isReadOnly: _isChurchReadOnly,
       showMessage: _showMessage,
       onChanged: _refreshData,
@@ -6287,12 +6406,6 @@ class _GreetingTitle extends StatelessWidget {
   final String title;
   final String name;
 
-  String get _firstName {
-    final clean = name.trim();
-    if (clean.isEmpty) return 'pastor';
-    return clean.split(RegExp(r'\s+')).first;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -6305,7 +6418,7 @@ class _GreetingTitle extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         Text(
-          'A paz do Senhor, $_firstName!',
+          name.trim().isEmpty ? 'Igreja' : name.trim(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -6313,6 +6426,39 @@ class _GreetingTitle extends StatelessWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+class _ProfileHeaderAvatar extends StatelessWidget {
+  const _ProfileHeaderAvatar({
+    required this.imageUrl,
+    required this.fallbackIcon,
+    required this.tooltip,
+    this.onTap,
+  });
+
+  final String? imageUrl;
+  final IconData fallbackIcon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim();
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: CircleAvatar(
+            backgroundImage: url == null || url.isEmpty ? null : NetworkImage(url),
+            child: url == null || url.isEmpty ? Icon(fallbackIcon) : null,
+          ),
+        ),
+      ),
     );
   }
 }

@@ -19,6 +19,8 @@ class ProfilePage extends StatefulWidget {
     required this.darkMode,
     required this.onDarkModeChanged,
     required this.onDeleteAccount,
+    required this.onSignOut,
+    this.onProfileUpdated,
     super.key,
   });
 
@@ -27,6 +29,8 @@ class ProfilePage extends StatefulWidget {
   final bool darkMode;
   final ValueChanged<bool> onDarkModeChanged;
   final Future<void> Function() onDeleteAccount;
+  final Future<void> Function() onSignOut;
+  final ValueChanged<String?>? onProfileUpdated;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -54,13 +58,16 @@ class _ProfilePageState extends State<ProfilePage> {
     _avatarUrl = widget.member.avatarUrl;
     _walletFuture = _loadWallet();
     _loadPreferences();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onProfileUpdated?.call(_avatarUrl);
+    });
   }
 
   Future<MemberWalletSummary?> _loadWallet() async {
     try {
-      final row = await Supabase.instance.client.rpc(
-        'get_member_wallet_summary',
-      );
+      final row = await Supabase.instance.client.schema('comunhao').rpc(
+            'get_member_wallet_summary',
+          );
       if (row is Map) {
         return MemberWalletSummary.fromMap(Map<String, dynamic>.from(row));
       }
@@ -142,6 +149,7 @@ class _ProfilePageState extends State<ProfilePage> {
         return;
       }
       setState(() => _avatarUrl = signedUrl);
+      widget.onProfileUpdated?.call(signedUrl);
       _showMessage('Foto de perfil atualizada.');
     } catch (error) {
       if (!mounted) {
@@ -596,6 +604,30 @@ class _ProfilePageState extends State<ProfilePage> {
                 subtitle: const Text(
                   'Alertas de cultos, congressos, vigilias e encontros.',
                 ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        SectionCard(
+          title: 'Acesso e documentos',
+          child: Column(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: const Text('Termos e condições e privacidade'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentsPage(),
+                  ),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.logout),
+                title: const Text('Sair da conta'),
+                onTap: widget.onSignOut,
               ),
             ],
           ),

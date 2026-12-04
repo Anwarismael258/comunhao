@@ -56,7 +56,7 @@ Future<void> _upsertToken({
   if (profileId == null || profileId.isEmpty) return;
 
   try {
-    await client.from('push_device_tokens').upsert(
+    await client.schema('public').from('push_device_tokens').upsert(
       {
         'profile_id': profileId,
         'app_code': appCode,

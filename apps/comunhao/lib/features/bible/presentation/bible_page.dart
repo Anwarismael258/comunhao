@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:comunhao_shared/comunhao_shared.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -27,6 +28,7 @@ class BiblePage extends StatefulWidget {
 
 class _BiblePageState extends State<BiblePage> {
   final _searchController = TextEditingController();
+  final _bookFilterController = TextEditingController();
   final _noteController = TextEditingController();
   final _chatController = TextEditingController();
   final _scrollController = ScrollController();
@@ -48,9 +50,11 @@ class _BiblePageState extends State<BiblePage> {
   List<_BibleBook> _apiBooks = const [];
   List<_BibleChapter> _apiChapters = const [];
   List<_BibleVerse> _apiSearchResults = const [];
+  Map<String, List<List<String>>> _offlineBible = const {};
   _BibleVerse? _apiSelectedVerse;
   String? _selectedBookId;
   String? _selectedChapterId;
+  _BibleNavigationStep _navigationStep = _BibleNavigationStep.books;
   String? _bibleLabel;
   String _assistantMode = 'explain';
   String _searchMode = 'Palavra';
@@ -106,6 +110,7 @@ class _BiblePageState extends State<BiblePage> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _bookFilterController.dispose();
     _noteController.dispose();
     _chatController.dispose();
     _scrollController.dispose();
@@ -303,12 +308,26 @@ class _BiblePageState extends State<BiblePage> {
 
   Future<void> _loadBibleBooks() async {
     setState(() => _loadingBible = true);
+    await _loadOfflineBible();
+    if (_offlineBible.isNotEmpty) {
+      if (mounted) {
+        setState(() {
+          _apiBooks = _fallbackBibleBooks;
+          _bibleLabel = 'Bíblia offline';
+          _selectedBookId ??= _fallbackBibleBooks.first.id;
+        });
+      }
+      await _loadChapters(_selectedBookId ?? _fallbackBibleBooks.first.id);
+      if (mounted) setState(() => _loadingBible = false);
+      return;
+    }
     try {
       final data = await _invokeBibleApi({'action': 'books'});
-      final books = (data['books'] as List<dynamic>? ?? const [])
+      var books = (data['books'] as List<dynamic>? ?? const [])
           .whereType<Map>()
           .map((item) => _BibleBook.fromMap(Map<String, dynamic>.from(item)))
           .toList(growable: false);
+      if (books.isEmpty) books = _fallbackBibleBooks;
       final bible = data['bible'] as Map?;
       if (!mounted) return;
       setState(() {
@@ -323,8 +342,43 @@ class _BiblePageState extends State<BiblePage> {
       if (books.isNotEmpty) {
         await _loadChapters(books.first.id);
       }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _apiBooks = _fallbackBibleBooks;
+          _selectedBookId = _fallbackBibleBooks.first.id;
+        });
+        await _loadChapters(_fallbackBibleBooks.first.id);
+      }
     } finally {
       if (mounted) setState(() => _loadingBible = false);
+    }
+  }
+
+  Future<void> _loadOfflineBible() async {
+    if (_offlineBible.isNotEmpty) return;
+    try {
+      final raw = await rootBundle.loadString('assets/bible_acf.json');
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final offline = <String, List<List<String>>>{};
+      for (var index = 0;
+          index < decoded.length && index < _fallbackBibleBooks.length;
+          index++) {
+        final book = decoded[index];
+        if (book is! Map) continue;
+        final chapters = (book['chapters'] as List<dynamic>? ?? const [])
+            .map((chapter) => (chapter as List<dynamic>)
+                .map((verse) => verse.toString())
+                .toList(growable: false))
+            .toList(growable: false);
+        offline[_fallbackBibleBooks[index].id] = chapters;
+      }
+      if (mounted && offline.isNotEmpty) {
+        setState(() => _offlineBible = offline);
+      }
+    } catch (_) {
+      // A aplicação continua com a navegação de livros/capítulos e API online.
     }
   }
 
@@ -335,6 +389,23 @@ class _BiblePageState extends State<BiblePage> {
       _apiChapters = const [];
       _selectedChapterId = null;
     });
+    final offlineChapters = _offlineBible[bookId];
+    if (offlineChapters != null && offlineChapters.isNotEmpty) {
+      if (mounted) {
+        setState(() {
+          _apiChapters = List<_BibleChapter>.generate(
+            offlineChapters.length,
+            (index) => _BibleChapter(
+              id: '$bookId.${index + 1}',
+              reference: '${_bookNameForId(bookId)} ${index + 1}',
+            ),
+          );
+          _selectedChapterId = _apiChapters.first.id;
+          _loadingBible = false;
+        });
+      }
+      return;
+    }
     try {
       final data = await _invokeBibleApi({
         'action': 'chapters',
@@ -352,12 +423,106 @@ class _BiblePageState extends State<BiblePage> {
           _selectedChapterId = chapters.first.id;
         }
       });
-      if (chapters.isNotEmpty) {
-        await _loadPassage(chapters.first.id);
+    } catch (_) {
+      final fallback = _fallbackChapterCount[bookId] ?? 1;
+      if (mounted) {
+        final chapters = List<_BibleChapter>.generate(
+          fallback,
+          (index) => _BibleChapter(
+            id: '$bookId.${index + 1}',
+            reference: '${_bookNameForId(bookId)} ${index + 1}',
+          ),
+        );
+        setState(() {
+          _apiChapters = chapters;
+          _selectedChapterId = chapters.first.id;
+        });
       }
     } finally {
       if (mounted) setState(() => _loadingBible = false);
     }
+  }
+
+  Future<void> _chooseBook(String bookId) async {
+    await _loadChapters(bookId);
+    if (mounted)
+      setState(() => _navigationStep = _BibleNavigationStep.chapters);
+  }
+
+  void _chooseChapter(String chapterId) {
+    setState(() {
+      _selectedChapterId = chapterId;
+      _navigationStep = _BibleNavigationStep.verses;
+    });
+  }
+
+  Future<void> _chooseVerse(int verseNumber) async {
+    final book = _apiBooks.firstWhere(
+      (item) => item.id == _selectedBookId,
+      orElse: () => _fallbackBibleBooks.first,
+    );
+    final chapter = _apiChapters.firstWhere(
+      (item) => item.id == _selectedChapterId,
+      orElse: () => const _BibleChapter(id: '', reference: '1'),
+    );
+    final match = RegExp(r'(\d+)\s*$').firstMatch(chapter.reference);
+    final chapterNumber = match?.group(1) ?? '1';
+    final reference = '${book.name} $chapterNumber:$verseNumber';
+    final chapterIndex = (int.tryParse(chapterNumber) ?? 1) - 1;
+    final offlineText = _offlineBible[book.id] != null &&
+            chapterIndex >= 0 &&
+            chapterIndex < _offlineBible[book.id]!.length &&
+            verseNumber > 0 &&
+            verseNumber <= _offlineBible[book.id]![chapterIndex].length
+        ? _offlineBible[book.id]![chapterIndex][verseNumber - 1]
+        : _offlineTextForReference(book.id, chapterNumber, verseNumber);
+    if (mounted) {
+      setState(() {
+        _navigationStep = _BibleNavigationStep.reader;
+        _selectedReference = reference;
+        if (offlineText != null) {
+          _apiSelectedVerse = _BibleVerse(
+            reference: reference,
+            text: offlineText,
+            theme: 'Bíblia',
+          );
+        }
+      });
+    }
+    if (offlineText == null) unawaited(_openDirectReference(reference));
+  }
+
+  int _verseCountForSelectedChapter() {
+    final bookId = _selectedBookId;
+    final chapter = _apiChapters.firstWhere(
+      (item) => item.id == _selectedChapterId,
+      orElse: () => const _BibleChapter(id: '', reference: '1'),
+    );
+    final chapterNumber = int.tryParse(
+          RegExp(r'(\d+)\s*$').firstMatch(chapter.reference)?.group(1) ?? '1',
+        ) ??
+        1;
+    final chapters = bookId == null ? null : _offlineBible[bookId];
+    if (chapters != null && chapterNumber > 0 && chapterNumber <= chapters.length) {
+      return chapters[chapterNumber - 1].length;
+    }
+    return 50;
+  }
+
+  String? _offlineTextForReference(String bookId, String chapter, int verse) {
+    final key = '$bookId $chapter:$verse';
+    const texts = <String, String>{
+      'GEN 1:1': 'No princípio, Deus criou os céus e a terra.',
+      'JHN 3:16':
+          'Porque Deus amou o mundo de tal maneira que deu o seu Filho único, para que todo o que nele crer não pereça, mas tenha a vida eterna.',
+      'PSA 37:5':
+          'Entrega o teu caminho ao Senhor; confia nele, e ele tudo fará.',
+      'ROM 8:28':
+          'Sabemos que todas as coisas cooperam para o bem daqueles que amam a Deus.',
+      'MAT 6:33':
+          'Buscai, pois, em primeiro lugar, o seu Reino e a sua justiça, e todas estas coisas vos serão acrescentadas.',
+    };
+    return texts[key];
   }
 
   Future<void> _loadPassage(String passageId) async {
@@ -963,6 +1128,14 @@ class _BiblePageState extends State<BiblePage> {
                   },
                 ),
                 _VerseActionChip(
+                  icon: Icons.groups_2_outlined,
+                  label: 'Publicar na Comunidade',
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _publishVerseToCommunity();
+                  },
+                ),
+                _VerseActionChip(
                   icon: Icons.school_outlined,
                   label: 'Estudar',
                   onTap: () {
@@ -1063,6 +1236,22 @@ class _BiblePageState extends State<BiblePage> {
       ClipboardData(text: '${verse.reference}\n${verse.text}'),
     );
     _message('Versiculo copiado para partilhar.');
+  }
+
+  Future<void> _publishVerseToCommunity() async {
+    final verse = _selectedVerse;
+    try {
+      await CommunityFeedRepository().createPost(
+        churchId: widget.church.id,
+        postType: 'verse',
+        title: verse.reference,
+        body: verse.text,
+        communitySpace: 'general',
+      );
+      if (mounted) _message('Versiculo publicado em Comunhao - Geral.');
+    } catch (_) {
+      if (mounted) _message('Nao foi possivel publicar o versiculo.');
+    }
   }
 
   Future<void> _askAssistant([String? preset]) async {
@@ -1377,7 +1566,73 @@ class _BiblePageState extends State<BiblePage> {
   }
 
   Widget _buildBibleTab() {
+    if (_navigationStep != _BibleNavigationStep.reader) {
+      return _buildBibleSelectionScreen();
+    }
+    return _buildFocusedReader();
+  }
+
+  Widget _buildFocusedReader() {
     final verse = _selectedVerse;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () =>
+                  setState(() => _navigationStep = _BibleNavigationStep.verses),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Versículos'),
+            ),
+          ),
+          const SizedBox(height: 28),
+          Text(
+            verse.reference,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 28),
+          SelectableText(
+            verse.text,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  height: 1.5,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+          const SizedBox(height: 28),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Favoritar',
+                onPressed: _toggleFavorite,
+                icon: Icon(_favorites.contains(_selectedReference)
+                    ? Icons.favorite
+                    : Icons.favorite_border),
+              ),
+              IconButton(
+                tooltip: 'Destacar',
+                onPressed: _toggleHighlight,
+                icon: Icon(_highlights.contains(_selectedReference)
+                    ? Icons.bookmark
+                    : Icons.bookmark_border),
+              ),
+              IconButton(
+                tooltip: 'Partilhar',
+                onPressed: _shareVerse,
+                icon: const Icon(Icons.share_outlined),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    /*
     final favorite = _favorites.contains(_selectedReference);
     final highlighted = _highlights.contains(_selectedReference);
     return ListView(
@@ -1467,6 +1722,89 @@ class _BiblePageState extends State<BiblePage> {
             ],
           ),
         ),
+      ],
+    );*/
+  }
+
+  Widget _buildBibleSelectionScreen() {
+    final selectedBook =
+        _firstOrNull(_apiBooks, (item) => item.id == _selectedBookId);
+    final selectedChapter =
+        _firstOrNull(_apiChapters, (item) => item.id == _selectedChapterId);
+    final title = switch (_navigationStep) {
+      _BibleNavigationStep.books => 'Livros da Bíblia',
+      _BibleNavigationStep.chapters => selectedBook?.name ?? 'Capítulos',
+      _BibleNavigationStep.verses => selectedChapter?.reference ?? 'Versículos',
+      _BibleNavigationStep.reader => 'Leitura',
+    };
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+      children: [
+        Row(children: [
+          if (_navigationStep != _BibleNavigationStep.books)
+            IconButton(
+              tooltip: 'Voltar',
+              onPressed: () => setState(() {
+                _navigationStep = _navigationStep == _BibleNavigationStep.verses
+                    ? _BibleNavigationStep.chapters
+                    : _BibleNavigationStep.books;
+              }),
+              icon: const Icon(Icons.arrow_back),
+            ),
+          Expanded(
+              child: Text(title,
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800))),
+        ]),
+        const SizedBox(height: 8),
+        Text(switch (_navigationStep) {
+          _BibleNavigationStep.books => 'Escolhe um livro para continuar.',
+          _BibleNavigationStep.chapters => 'Escolhe o capítulo que queres ler.',
+          _BibleNavigationStep.verses =>
+            'Escolhe o versículo para abrir a leitura exata.',
+          _BibleNavigationStep.reader => '',
+        }),
+        const SizedBox(height: 18),
+        if (_navigationStep == _BibleNavigationStep.books) ...[
+          TextField(
+            controller: _bookFilterController,
+            decoration: const InputDecoration(
+              labelText: 'Pesquisar livro',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          _BibleBookGrid(
+            books: _apiBooks
+                .where((book) => book.name
+                    .toLowerCase()
+                    .contains(_bookFilterController.text.trim().toLowerCase()))
+                .toList(),
+            selectedBookId: _selectedBookId,
+            onSelected: _chooseBook,
+          ),
+        ] else if (_navigationStep == _BibleNavigationStep.chapters)
+          _BibleNumberGrid(
+            count: _apiChapters.length,
+            selected: _selectedChapterId == null
+                ? null
+                : int.tryParse(_apiChapters
+                    .firstWhere((item) => item.id == _selectedChapterId,
+                        orElse: () =>
+                            const _BibleChapter(id: '', reference: '0'))
+                    .reference
+                    .split(' ')
+                    .last),
+            onSelected: (number) => _chooseChapter(_apiChapters[number - 1].id),
+          )
+        else
+          _BibleNumberGrid(
+            count: _verseCountForSelectedChapter(),
+            onSelected: _chooseVerse,
+          ),
       ],
     );
   }
@@ -2390,6 +2728,225 @@ class _HeroPill extends StatelessWidget {
   }
 }
 
+T? _firstOrNull<T>(Iterable<T> values, bool Function(T) test) {
+  for (final value in values) {
+    if (test(value)) return value;
+  }
+  return null;
+}
+
+enum _BibleNavigationStep { books, chapters, verses, reader }
+
+class _BibleBookGrid extends StatelessWidget {
+  const _BibleBookGrid(
+      {required this.books,
+      required this.selectedBookId,
+      required this.onSelected});
+  final List<_BibleBook> books;
+  final String? selectedBookId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 180,
+          mainAxisExtent: 56,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+        ),
+        itemCount: books.length,
+        itemBuilder: (_, index) {
+          final book = books[index];
+          return OutlinedButton.icon(
+            onPressed: () => onSelected(book.id),
+            icon: Icon(book.id == selectedBookId
+                ? Icons.check_circle
+                : Icons.menu_book_outlined),
+            label: Text(book.name, overflow: TextOverflow.ellipsis),
+          );
+        },
+      );
+}
+
+class _BibleNumberGrid extends StatelessWidget {
+  const _BibleNumberGrid(
+      {required this.count, required this.onSelected, this.selected});
+  final int count;
+  final int? selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) => GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 76,
+          mainAxisExtent: 52,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+        ),
+        itemCount: count,
+        itemBuilder: (_, index) => FilledButton(
+          onPressed: () => onSelected(index + 1),
+          style: FilledButton.styleFrom(
+            backgroundColor: selected == index + 1
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.primaryContainer,
+            foregroundColor: selected == index + 1
+                ? Theme.of(context).colorScheme.onPrimary
+                : Theme.of(context).colorScheme.onPrimaryContainer,
+          ),
+          child: Text('${index + 1}',
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      );
+}
+
+class _EasyBibleNavigator extends StatelessWidget {
+  const _EasyBibleNavigator({
+    required this.books,
+    required this.chapters,
+    required this.selectedBookId,
+    required this.selectedChapterId,
+    required this.filterController,
+    required this.loading,
+    required this.onBookFilterChanged,
+    required this.onBookSelected,
+    required this.onChapterSelected,
+    required this.onVerseSelected,
+  });
+
+  final List<_BibleBook> books;
+  final List<_BibleChapter> chapters;
+  final String? selectedBookId;
+  final String? selectedChapterId;
+  final TextEditingController filterController;
+  final bool loading;
+  final ValueChanged<String> onBookFilterChanged;
+  final ValueChanged<String> onBookSelected;
+  final ValueChanged<String> onChapterSelected;
+  final ValueChanged<int> onVerseSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = filterController.text.trim().toLowerCase();
+    final visibleBooks = books
+        .where((book) => book.name.toLowerCase().contains(query))
+        .toList(growable: false);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Escolher passagem',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            const Text(
+                'Escolhe primeiro o livro, depois o capítulo e o versículo.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: filterController,
+              decoration: InputDecoration(
+                labelText: 'Pesquisar livro',
+                hintText: 'Ex.: Génesis, João, Salmos',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: filterController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Limpar pesquisa',
+                        onPressed: () {
+                          filterController.clear();
+                          onBookFilterChanged('');
+                        },
+                        icon: const Icon(Icons.clear),
+                      ),
+              ),
+              onChanged: onBookFilterChanged,
+            ),
+            const SizedBox(height: 12),
+            const _NavigatorLabel(text: '1. Livro'),
+            if (visibleBooks.isEmpty)
+              const Text(
+                  'Nenhum livro encontrado. Limpa a pesquisa para ver os 66 livros.')
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: visibleBooks.map((book) {
+                  final selected = book.id == selectedBookId;
+                  return ChoiceChip(
+                    label: Text(book.name),
+                    selected: selected,
+                    onSelected: (_) => onBookSelected(book.id),
+                  );
+                }).toList(),
+              ),
+            if (chapters.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const _NavigatorLabel(text: '2. Capítulo'),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 72,
+                  mainAxisExtent: 46,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: chapters.length,
+                itemBuilder: (context, index) {
+                  final chapter = chapters[index];
+                  return OutlinedButton(
+                    onPressed: () => onChapterSelected(chapter.id),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: chapter.id == selectedChapterId
+                          ? Theme.of(context).colorScheme.primaryContainer
+                          : null,
+                    ),
+                    child: Text(chapter.reference.split(' ').last),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              const _NavigatorLabel(text: '3. Versículo'),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 64,
+                  mainAxisExtent: 42,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: 50,
+                itemBuilder: (context, index) => OutlinedButton(
+                  onPressed: loading ? null : () => onVerseSelected(index + 1),
+                  child: Text('${index + 1}'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavigatorLabel extends StatelessWidget {
+  const _NavigatorLabel({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
+      );
+}
+
 class _ScriptureReaderCard extends StatelessWidget {
   const _ScriptureReaderCard({
     required this.verse,
@@ -3010,6 +3567,149 @@ class _BibleVerse {
   final String text;
   final String theme;
 }
+
+const _fallbackBibleBooks = <_BibleBook>[
+  _BibleBook(id: 'GEN', name: 'Génesis', abbreviation: 'Gn'),
+  _BibleBook(id: 'EXO', name: 'Êxodo', abbreviation: 'Êx'),
+  _BibleBook(id: 'LEV', name: 'Levítico', abbreviation: 'Lv'),
+  _BibleBook(id: 'NUM', name: 'Números', abbreviation: 'Nm'),
+  _BibleBook(id: 'DEU', name: 'Deuteronómio', abbreviation: 'Dt'),
+  _BibleBook(id: 'JOS', name: 'Josué', abbreviation: 'Js'),
+  _BibleBook(id: 'JDG', name: 'Juízes', abbreviation: 'Jz'),
+  _BibleBook(id: 'RUT', name: 'Rute', abbreviation: 'Rt'),
+  _BibleBook(id: '1SA', name: '1 Samuel', abbreviation: '1Sm'),
+  _BibleBook(id: '2SA', name: '2 Samuel', abbreviation: '2Sm'),
+  _BibleBook(id: '1KI', name: '1 Reis', abbreviation: '1Rs'),
+  _BibleBook(id: '2KI', name: '2 Reis', abbreviation: '2Rs'),
+  _BibleBook(id: '1CH', name: '1 Crónicas', abbreviation: '1Cr'),
+  _BibleBook(id: '2CH', name: '2 Crónicas', abbreviation: '2Cr'),
+  _BibleBook(id: 'EZR', name: 'Esdras', abbreviation: 'Ed'),
+  _BibleBook(id: 'NEH', name: 'Neemias', abbreviation: 'Ne'),
+  _BibleBook(id: 'EST', name: 'Ester', abbreviation: 'Et'),
+  _BibleBook(id: 'JOB', name: 'Jó', abbreviation: 'Jó'),
+  _BibleBook(id: 'PSA', name: 'Salmos', abbreviation: 'Sl'),
+  _BibleBook(id: 'PRO', name: 'Provérbios', abbreviation: 'Pv'),
+  _BibleBook(id: 'ECC', name: 'Eclesiastes', abbreviation: 'Ec'),
+  _BibleBook(id: 'SNG', name: 'Cantares', abbreviation: 'Ct'),
+  _BibleBook(id: 'ISA', name: 'Isaías', abbreviation: 'Is'),
+  _BibleBook(id: 'JER', name: 'Jeremias', abbreviation: 'Jr'),
+  _BibleBook(id: 'LAM', name: 'Lamentações', abbreviation: 'Lm'),
+  _BibleBook(id: 'EZK', name: 'Ezequiel', abbreviation: 'Ez'),
+  _BibleBook(id: 'DAN', name: 'Daniel', abbreviation: 'Dn'),
+  _BibleBook(id: 'HOS', name: 'Oséias', abbreviation: 'Os'),
+  _BibleBook(id: 'JOL', name: 'Joel', abbreviation: 'Jl'),
+  _BibleBook(id: 'AMO', name: 'Amós', abbreviation: 'Am'),
+  _BibleBook(id: 'OBA', name: 'Obadias', abbreviation: 'Ob'),
+  _BibleBook(id: 'JON', name: 'Jonas', abbreviation: 'Jn'),
+  _BibleBook(id: 'MIC', name: 'Miquéias', abbreviation: 'Mq'),
+  _BibleBook(id: 'NAM', name: 'Naum', abbreviation: 'Na'),
+  _BibleBook(id: 'HAB', name: 'Habacuque', abbreviation: 'Hc'),
+  _BibleBook(id: 'ZEP', name: 'Sofonias', abbreviation: 'Sf'),
+  _BibleBook(id: 'HAG', name: 'Ageu', abbreviation: 'Ag'),
+  _BibleBook(id: 'ZEC', name: 'Zacarias', abbreviation: 'Zc'),
+  _BibleBook(id: 'MAL', name: 'Malaquias', abbreviation: 'Ml'),
+  _BibleBook(id: 'MAT', name: 'Mateus', abbreviation: 'Mt'),
+  _BibleBook(id: 'MRK', name: 'Marcos', abbreviation: 'Mc'),
+  _BibleBook(id: 'LUK', name: 'Lucas', abbreviation: 'Lc'),
+  _BibleBook(id: 'JHN', name: 'João', abbreviation: 'Jo'),
+  _BibleBook(id: 'ACT', name: 'Atos', abbreviation: 'At'),
+  _BibleBook(id: 'ROM', name: 'Romanos', abbreviation: 'Rm'),
+  _BibleBook(id: '1CO', name: '1 Coríntios', abbreviation: '1Co'),
+  _BibleBook(id: '2CO', name: '2 Coríntios', abbreviation: '2Co'),
+  _BibleBook(id: 'GAL', name: 'Gálatas', abbreviation: 'Gl'),
+  _BibleBook(id: 'EPH', name: 'Efésios', abbreviation: 'Ef'),
+  _BibleBook(id: 'PHP', name: 'Filipenses', abbreviation: 'Fp'),
+  _BibleBook(id: 'COL', name: 'Colossenses', abbreviation: 'Cl'),
+  _BibleBook(id: '1TH', name: '1 Tessalonicenses', abbreviation: '1Ts'),
+  _BibleBook(id: '2TH', name: '2 Tessalonicenses', abbreviation: '2Ts'),
+  _BibleBook(id: '1TI', name: '1 Timóteo', abbreviation: '1Tm'),
+  _BibleBook(id: '2TI', name: '2 Timóteo', abbreviation: '2Tm'),
+  _BibleBook(id: 'TIT', name: 'Tito', abbreviation: 'Tt'),
+  _BibleBook(id: 'PHM', name: 'Filemom', abbreviation: 'Fm'),
+  _BibleBook(id: 'HEB', name: 'Hebreus', abbreviation: 'Hb'),
+  _BibleBook(id: 'JAS', name: 'Tiago', abbreviation: 'Tg'),
+  _BibleBook(id: '1PE', name: '1 Pedro', abbreviation: '1Pe'),
+  _BibleBook(id: '2PE', name: '2 Pedro', abbreviation: '2Pe'),
+  _BibleBook(id: '1JN', name: '1 João', abbreviation: '1Jo'),
+  _BibleBook(id: '2JN', name: '2 João', abbreviation: '2Jo'),
+  _BibleBook(id: '3JN', name: '3 João', abbreviation: '3Jo'),
+  _BibleBook(id: 'JUD', name: 'Judas', abbreviation: 'Jd'),
+  _BibleBook(id: 'REV', name: 'Apocalipse', abbreviation: 'Ap'),
+];
+
+const _fallbackChapterCount = <String, int>{
+  'GEN': 50,
+  'EXO': 40,
+  'LEV': 27,
+  'NUM': 36,
+  'DEU': 34,
+  'JOS': 24,
+  'JDG': 21,
+  'RUT': 4,
+  '1SA': 31,
+  '2SA': 24,
+  '1KI': 22,
+  '2KI': 25,
+  '1CH': 29,
+  '2CH': 36,
+  'EZR': 10,
+  'NEH': 13,
+  'EST': 10,
+  'JOB': 42,
+  'PSA': 150,
+  'PRO': 31,
+  'ECC': 12,
+  'SNG': 8,
+  'ISA': 66,
+  'JER': 52,
+  'LAM': 5,
+  'EZK': 48,
+  'DAN': 12,
+  'HOS': 14,
+  'JOL': 3,
+  'AMO': 9,
+  'OBA': 1,
+  'JON': 4,
+  'MIC': 7,
+  'NAM': 3,
+  'HAB': 3,
+  'ZEP': 3,
+  'HAG': 2,
+  'ZEC': 14,
+  'MAL': 4,
+  'MAT': 28,
+  'MRK': 16,
+  'LUK': 24,
+  'JHN': 21,
+  'ACT': 28,
+  'ROM': 16,
+  '1CO': 16,
+  '2CO': 13,
+  'GAL': 6,
+  'EPH': 6,
+  'PHP': 4,
+  'COL': 4,
+  '1TH': 5,
+  '2TH': 3,
+  '1TI': 6,
+  '2TI': 4,
+  'TIT': 3,
+  'PHM': 1,
+  'HEB': 13,
+  'JAS': 5,
+  '1PE': 5,
+  '2PE': 3,
+  '1JN': 5,
+  '2JN': 1,
+  '3JN': 1,
+  'JUD': 1,
+  'REV': 22,
+};
+
+String _bookNameForId(String id) => _fallbackBibleBooks
+    .firstWhere((book) => book.id == id,
+        orElse: () => _fallbackBibleBooks.first)
+    .name;
 
 class _BibleBook {
   const _BibleBook({

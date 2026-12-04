@@ -60,7 +60,7 @@ class PublicationDraft {
 
 class PublicationRepository {
   PublicationRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -108,10 +108,12 @@ class PublicationRepository {
     String churchId,
   ) async {
     try {
-      final rows = await _client.rpc(
-        'get_manageable_pastoral_publications',
-        params: {'p_church_id': churchId},
-      );
+      final rows = await _client
+          .schema('public')
+          .rpc(
+            'get_manageable_pastoral_publications',
+            params: {'p_church_id': churchId},
+          );
 
       final publications = (rows as List<dynamic>)
           .whereType<Map<String, dynamic>>()
@@ -120,6 +122,7 @@ class PublicationRepository {
       return _hydrateAuthors(publications);
     } catch (_) {
       final rows = await _client
+          .schema('public')
           .from('pastoral_publications')
           .select(_select)
           .eq('church_id', churchId)
@@ -137,6 +140,7 @@ class PublicationRepository {
     int limit = 100,
   }) async {
     final rows = await _client
+        .schema('public')
         .from('pastoral_publications')
         .select(_select)
         .order('created_at', ascending: false)
@@ -156,6 +160,7 @@ class PublicationRepository {
     int limit = 80,
   }) async {
     final rows = await _client
+        .schema('public')
         .from('pastoral_publications')
         .select(_select)
         .eq('church_id', churchId)
@@ -180,6 +185,7 @@ class PublicationRepository {
 
   Future<PastoralPublication?> fetchPublication(String publicationId) async {
     final row = await _client
+        .schema('public')
         .from('pastoral_publications')
         .select(_select)
         .eq('id', publicationId)
@@ -200,11 +206,13 @@ class PublicationRepository {
     List<PastoralPublication> publications,
   ) async {
     final missingAuthorIds = publications
-        .where((publication) =>
-            publication.authorUserId != null &&
-            publication.authorUserId!.isNotEmpty &&
-            ((publication.authorName?.trim().isEmpty ?? true) ||
-                (publication.authorAvatarUrl?.trim().isEmpty ?? true)))
+        .where(
+          (publication) =>
+              publication.authorUserId != null &&
+              publication.authorUserId!.isNotEmpty &&
+              ((publication.authorName?.trim().isEmpty ?? true) ||
+                  (publication.authorAvatarUrl?.trim().isEmpty ?? true)),
+        )
         .map((publication) => publication.authorUserId!)
         .toSet()
         .toList(growable: false);
@@ -214,6 +222,7 @@ class PublicationRepository {
     }
 
     final rows = await _client
+        .schema('public')
         .from('profiles')
         .select('id, full_name, avatar_url, avatar_storage_path')
         .inFilter('id', missingAuthorIds);
@@ -222,18 +231,20 @@ class PublicationRepository {
         row['id'] as String: row,
     };
 
-    final hydrated = publications.map((publication) {
-      final profile = profiles[publication.authorUserId];
-      if (profile == null) {
-        return publication;
-      }
-      final storagePath = profile['avatar_storage_path'] as String?;
-      return publication.copyWith(
-        authorName: profile['full_name'] as String?,
-        authorAvatarUrl: profile['avatar_url'] as String?,
-        authorAvatarStoragePath: storagePath,
-      );
-    }).toList(growable: false);
+    final hydrated = publications
+        .map((publication) {
+          final profile = profiles[publication.authorUserId];
+          if (profile == null) {
+            return publication;
+          }
+          final storagePath = profile['avatar_storage_path'] as String?;
+          return publication.copyWith(
+            authorName: profile['full_name'] as String?,
+            authorAvatarUrl: profile['avatar_url'] as String?,
+            authorAvatarStoragePath: storagePath,
+          );
+        })
+        .toList(growable: false);
     return _hydratePublicationAvatars(hydrated);
   }
 
@@ -256,8 +267,9 @@ class PublicationRepository {
         if (publication.authorAvatarUrl?.trim().isNotEmpty == true) {
           return publication;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(publication.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          publication.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return publication;
         return publication.copyWith(authorAvatarUrl: signedUrl);
       }),
@@ -277,8 +289,9 @@ class PublicationRepository {
       'summary': _nullIfBlank(draft.summary),
       'content': draft.content.trim(),
       'publication_type': draft.publicationType,
-      'category':
-          draft.category.trim().isEmpty ? 'geral' : draft.category.trim(),
+      'category': draft.category.trim().isEmpty
+          ? 'geral'
+          : draft.category.trim(),
       'cover_image_url': _nullIfBlank(draft.coverImageUrl),
       'audio_url': _nullIfBlank(draft.audioUrl),
       'video_url': _nullIfBlank(draft.videoUrl),
@@ -303,16 +316,18 @@ class PublicationRepository {
 
     final row = draft.id == null
         ? await _client
-            .from('pastoral_publications')
-            .insert(payload)
-            .select(_select)
-            .single()
+              .schema('public')
+              .from('pastoral_publications')
+              .insert(payload)
+              .select(_select)
+              .single()
         : await _client
-            .from('pastoral_publications')
-            .update(payload)
-            .eq('id', draft.id!)
-            .select(_select)
-            .single();
+              .schema('public')
+              .from('pastoral_publications')
+              .update(payload)
+              .eq('id', draft.id!)
+              .select(_select)
+              .single();
 
     return PastoralPublication.fromMap(row);
   }
@@ -349,44 +364,52 @@ class PublicationRepository {
 
   Future<void> archivePublication(String publicationId) async {
     await _client
+        .schema('public')
         .from('pastoral_publications')
-        .update({'status': 'archived'}).eq('id', publicationId);
+        .update({'status': 'archived'})
+        .eq('id', publicationId);
   }
 
   Future<void> cancelPublication(String publicationId) async {
     await _client
+        .schema('public')
+        .schema('public')
         .from('pastoral_publications')
-        .update({'status': 'cancelled'}).eq('id', publicationId);
+        .update({'status': 'cancelled'})
+        .eq('id', publicationId);
   }
 
   Future<void> recordRead(String publicationId, {int readPercent = 100}) async {
-    await _client.rpc(
-      'record_pastoral_publication_read',
-      params: {
-        'p_publication_id': publicationId,
-        'p_read_percent': readPercent,
-      },
-    );
+    await _client
+        .schema('public')
+        .rpc(
+          'record_pastoral_publication_read',
+          params: {
+            'p_publication_id': publicationId,
+            'p_read_percent': readPercent,
+          },
+        );
   }
 
   Future<void> setSaved(String publicationId, bool saved) async {
-    await _client.rpc(
-      'toggle_pastoral_publication_saved',
-      params: {
-        'p_publication_id': publicationId,
-        'p_saved': saved,
-      },
-    );
+    await _client
+        .schema('public')
+        .rpc(
+          'toggle_pastoral_publication_saved',
+          params: {'p_publication_id': publicationId, 'p_saved': saved},
+        );
   }
 
   Future<void> react(String publicationId, String reactionType) async {
-    await _client.rpc(
-      'react_to_pastoral_publication',
-      params: {
-        'p_publication_id': publicationId,
-        'p_reaction_type': reactionType,
-      },
-    );
+    await _client
+        .schema('public')
+        .rpc(
+          'react_to_pastoral_publication',
+          params: {
+            'p_publication_id': publicationId,
+            'p_reaction_type': reactionType,
+          },
+        );
   }
 
   Future<void> comment({
@@ -394,14 +417,16 @@ class PublicationRepository {
     required String body,
     String? parentCommentId,
   }) async {
-    await _client.rpc(
-      'comment_on_pastoral_publication',
-      params: {
-        'p_publication_id': publicationId,
-        'p_body': body,
-        'p_parent_comment_id': parentCommentId,
-      },
-    );
+    await _client
+        .schema('public')
+        .rpc(
+          'comment_on_pastoral_publication',
+          params: {
+            'p_publication_id': publicationId,
+            'p_body': body,
+            'p_parent_comment_id': parentCommentId,
+          },
+        );
   }
 
   Future<List<PastoralPublicationComment>> fetchComments(
@@ -409,12 +434,15 @@ class PublicationRepository {
   ) async {
     List<dynamic> rows;
     try {
-      rows = await _client.rpc(
-        'get_pastoral_publication_comments',
-        params: {'p_publication_id': publicationId},
-      );
+      rows = await _client
+          .schema('public')
+          .rpc(
+            'get_pastoral_publication_comments',
+            params: {'p_publication_id': publicationId},
+          );
     } catch (_) {
       rows = await _client
+          .schema('public')
           .from('pastoral_publication_comments')
           .select('''
             id,
@@ -446,6 +474,7 @@ class PublicationRepository {
     String publicationId,
   ) async {
     final rows = await _client
+        .schema('public')
         .from('pastoral_publication_reactions')
         .select('''
           id,
@@ -478,8 +507,9 @@ class PublicationRepository {
         if (comment.authorAvatarUrl?.trim().isNotEmpty == true) {
           return comment;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(comment.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          comment.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return comment;
         return PastoralPublicationComment(
           id: comment.id,
@@ -509,6 +539,7 @@ class PublicationRepository {
     if (missingIds.isEmpty) return comments;
     try {
       final rows = await _client
+          .schema('public')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -516,24 +547,27 @@ class PublicationRepository {
         for (final row in rows.whereType<Map<String, dynamic>>())
           row['id'] as String: row,
       };
-      return comments.map((comment) {
-        final profile = profiles[comment.profileId];
-        if (profile == null) return comment;
-        return PastoralPublicationComment(
-          id: comment.id,
-          publicationId: comment.publicationId,
-          profileId: comment.profileId,
-          authorName: profile['full_name'] as String? ?? comment.authorName,
-          authorAvatarUrl:
-              profile['avatar_url'] as String? ?? comment.authorAvatarUrl,
-          authorAvatarStoragePath: profile['avatar_storage_path'] as String? ??
-              comment.authorAvatarStoragePath,
-          parentCommentId: comment.parentCommentId,
-          body: comment.body,
-          status: comment.status,
-          createdAt: comment.createdAt,
-        );
-      }).toList(growable: false);
+      return comments
+          .map((comment) {
+            final profile = profiles[comment.profileId];
+            if (profile == null) return comment;
+            return PastoralPublicationComment(
+              id: comment.id,
+              publicationId: comment.publicationId,
+              profileId: comment.profileId,
+              authorName: profile['full_name'] as String? ?? comment.authorName,
+              authorAvatarUrl:
+                  profile['avatar_url'] as String? ?? comment.authorAvatarUrl,
+              authorAvatarStoragePath:
+                  profile['avatar_storage_path'] as String? ??
+                  comment.authorAvatarStoragePath,
+              parentCommentId: comment.parentCommentId,
+              body: comment.body,
+              status: comment.status,
+              createdAt: comment.createdAt,
+            );
+          })
+          .toList(growable: false);
     } catch (_) {
       return comments;
     }
@@ -548,8 +582,9 @@ class PublicationRepository {
         if (reaction.authorAvatarUrl?.trim().isNotEmpty == true) {
           return reaction;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(reaction.authorAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          reaction.authorAvatarStoragePath,
+        );
         if (signedUrl == null) return reaction;
         return PastoralPublicationReaction(
           id: reaction.id,
@@ -577,6 +612,7 @@ class PublicationRepository {
     if (missingIds.isEmpty) return reactions;
     try {
       final rows = await _client
+          .schema('public')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -584,22 +620,26 @@ class PublicationRepository {
         for (final row in rows.whereType<Map<String, dynamic>>())
           row['id'] as String: row,
       };
-      return reactions.map((reaction) {
-        final profile = profiles[reaction.profileId];
-        if (profile == null) return reaction;
-        return PastoralPublicationReaction(
-          id: reaction.id,
-          publicationId: reaction.publicationId,
-          profileId: reaction.profileId,
-          authorName: profile['full_name'] as String? ?? reaction.authorName,
-          authorAvatarUrl:
-              profile['avatar_url'] as String? ?? reaction.authorAvatarUrl,
-          authorAvatarStoragePath: profile['avatar_storage_path'] as String? ??
-              reaction.authorAvatarStoragePath,
-          reactionType: reaction.reactionType,
-          createdAt: reaction.createdAt,
-        );
-      }).toList(growable: false);
+      return reactions
+          .map((reaction) {
+            final profile = profiles[reaction.profileId];
+            if (profile == null) return reaction;
+            return PastoralPublicationReaction(
+              id: reaction.id,
+              publicationId: reaction.publicationId,
+              profileId: reaction.profileId,
+              authorName:
+                  profile['full_name'] as String? ?? reaction.authorName,
+              authorAvatarUrl:
+                  profile['avatar_url'] as String? ?? reaction.authorAvatarUrl,
+              authorAvatarStoragePath:
+                  profile['avatar_storage_path'] as String? ??
+                  reaction.authorAvatarStoragePath,
+              reactionType: reaction.reactionType,
+              createdAt: reaction.createdAt,
+            );
+          })
+          .toList(growable: false);
     } catch (_) {
       return reactions;
     }
@@ -610,8 +650,10 @@ class PublicationRepository {
     String status = 'hidden',
   }) async {
     await _client
+        .schema('public')
         .from('pastoral_publication_comments')
-        .update({'status': status}).eq('id', commentId);
+        .update({'status': status})
+        .eq('id', commentId);
   }
 
   Future<List<PastoralPublication>> _hydrateMemberFlags(
@@ -626,19 +668,27 @@ class PublicationRepository {
 
     final ids = publications.map((item) => item.id).toList(growable: false);
     final savedRows = await _client
+        .schema('public')
         .from('pastoral_publication_saved')
         .select('publication_id')
         .eq('profile_id', userId)
         .inFilter('publication_id', ids);
     final readRows = await _client
+        .schema('public')
         .from('pastoral_publication_reads')
         .select('publication_id')
         .eq('profile_id', userId)
         .inFilter('publication_id', ids);
     final reactionRows = await _client
+        .schema('public')
         .from('pastoral_publication_reactions')
-        .select('publication_id, reaction_type')
-        .eq('profile_id', userId)
+        .select('publication_id, profile_id, reaction_type')
+        .inFilter('publication_id', ids);
+    final commentRows = await _client
+        .schema('public')
+        .from('pastoral_publication_comments')
+        .select('publication_id')
+        .eq('status', 'active')
         .inFilter('publication_id', ids);
 
     final savedIds = savedRows
@@ -652,11 +702,25 @@ class PublicationRepository {
         .whereType<String>()
         .toSet();
     final reactions = <String, String>{};
+    final reactionCounts = <String, int>{};
     for (final row in reactionRows.whereType<Map<String, dynamic>>()) {
       final publicationId = row['publication_id'] as String?;
       final reactionType = row['reaction_type'] as String?;
+      if (publicationId != null) {
+        reactionCounts[publicationId] =
+            (reactionCounts[publicationId] ?? 0) + 1;
+      }
       if (publicationId != null && reactionType != null) {
-        reactions[publicationId] = reactionType;
+        if (row['profile_id'] == userId) {
+          reactions[publicationId] = reactionType;
+        }
+      }
+    }
+    final commentCounts = <String, int>{};
+    for (final row in commentRows.whereType<Map<String, dynamic>>()) {
+      final publicationId = row['publication_id'] as String?;
+      if (publicationId != null) {
+        commentCounts[publicationId] = (commentCounts[publicationId] ?? 0) + 1;
       }
     }
 
@@ -666,6 +730,8 @@ class PublicationRepository {
             isSaved: savedIds.contains(item.id),
             isRead: readIds.contains(item.id),
             myReaction: reactions[item.id],
+            reactionCount: reactionCounts[item.id] ?? 0,
+            commentCount: commentCounts[item.id] ?? 0,
           ),
         )
         .where((item) => !savedOnly || item.isSaved)

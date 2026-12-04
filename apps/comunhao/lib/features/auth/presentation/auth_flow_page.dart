@@ -57,6 +57,87 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
   bool _showLoginPassword = false;
   bool _showSignupPassword = false;
 
+  Future<void> _forgotPassword() async {
+    final phoneController =
+        TextEditingController(text: _loginPhoneController.text);
+    final otpController = TextEditingController();
+    final passwordController = TextEditingController();
+    String? feedback;
+    bool sending = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Esqueci a palavra-passe'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+                controller: phoneController,
+                keyboardType: TextInputType.phone,
+                decoration:
+                    const InputDecoration(labelText: 'Número de telefone')),
+            const SizedBox(height: 8),
+            TextField(
+                controller: otpController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Código SMS')),
+            const SizedBox(height: 8),
+            TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration:
+                    const InputDecoration(labelText: 'Nova palavra-passe')),
+            if (feedback != null) ...[
+              const SizedBox(height: 12),
+              Text(feedback!, style: TextStyle(color: sending ? null : Colors.red)),
+            ],
+          ]),
+          actions: [
+            TextButton(
+                onPressed: sending
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          sending = true;
+                          feedback = null;
+                        });
+                        try {
+                          await widget.authRepository.requestPasswordResetOtp(
+                              phone: normalizePhone(phoneController.text));
+                          setDialogState(() {
+                            sending = false;
+                            feedback = 'Código enviado por SMS. Verifique o seu telefone.';
+                          });
+                        } catch (error) {
+                          setDialogState(() {
+                            sending = false;
+                            feedback = _friendlyError(error);
+                          });
+                        }
+                      },
+                child: Text(sending ? 'A enviar...' : 'Enviar código')),
+            FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Guardar')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true) {
+      try {
+        await widget.authRepository.resetPasswordWithOtp(
+            phone: normalizePhone(phoneController.text),
+            token: otpController.text.trim(),
+            newPassword: passwordController.text);
+        if (mounted) _showMessage('Palavra-passe atualizada.');
+      } catch (error) {
+        if (mounted) _showMessage(_friendlyError(error));
+      }
+    }
+    phoneController.dispose();
+    otpController.dispose();
+    passwordController.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -118,6 +199,21 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
       _activeChurch = church;
       _stage = _AuthStage.credentials;
       _mode = _AuthMode.signup;
+      _pendingPhone = null;
+      _signupPhoneController.clear();
+      _loginPhoneController.clear();
+      _signupPasswordController.clear();
+      _signupConfirmPasswordController.clear();
+      _loginPasswordController.clear();
+      _otpController.clear();
+    });
+  }
+
+  void _backToChurchSearch() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _stage = _AuthStage.chooseChurch;
+      _activeChurch = null;
       _pendingPhone = null;
       _otpController.clear();
     });
@@ -691,6 +787,11 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
             'Sem email. A conta sera confirmada por SMS. Depois, escolha como deseja comecar no Comunhao.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                  onPressed: _busy ? null : _forgotPassword,
+                  child: const Text('Esqueci a palavra-passe'))),
         ],
       ),
     );
@@ -749,6 +850,15 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
             child: FilledButton(
               onPressed: _busy ? null : _submitLogin,
               child: const Text('ENTRAR COMO MEMBRO'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _backToChurchSearch,
+              icon: const Icon(Icons.search_outlined),
+              label: const Text('Voltar e procurar igrejas'),
             ),
           ),
         ],

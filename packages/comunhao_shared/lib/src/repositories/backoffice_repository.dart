@@ -44,7 +44,8 @@ abstract class BackofficeRepository {
   });
   Future<List<ChurchApplication>> fetchOwnChurchApplications();
   Future<ChurchApplication> saveChurchApplication(
-      ChurchApplication application);
+    ChurchApplication application,
+  );
   Future<ChurchApplication> submitChurchApplication(String applicationId);
   Future<List<ManagedChurch>> fetchManagedChurches();
   Future<void> updateManagedChurchName({
@@ -252,7 +253,7 @@ abstract class BackofficeRepository {
 
 class SupabaseBackofficeRepository implements BackofficeRepository {
   SupabaseBackofficeRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -371,8 +372,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       };
       for (final request in requestRows) {
         final requesterId = request['requested_by'];
-        final profile =
-            requesterId is String ? profilesById[requesterId] : null;
+        final profile = requesterId is String
+            ? profilesById[requesterId]
+            : null;
         if (profile != null) {
           request['requester'] = profile;
         }
@@ -383,7 +385,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   }
 
   Future<PlatformUser?> _fetchPlatformUserById(String profileId) async {
-    final row = await _client.from('profiles').select('''
+    final row = await _client
+        .from('profiles')
+        .select('''
           id,
           full_name,
           phone,
@@ -403,7 +407,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
               slug
             )
           )
-        ''').eq('id', profileId).maybeSingle();
+        ''')
+        .eq('id', profileId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -436,7 +442,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   }
 
   Future<ChurchMinistry?> _fetchChurchMinistryById(String ministryId) async {
-    final row = await _client.from('church_ministries').select('''
+    final row = await _client
+        .from('church_ministries')
+        .select('''
           id,
           church_id,
           name,
@@ -453,7 +461,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           ministry_members (
             membership_id
           )
-        ''').eq('id', ministryId).maybeSingle();
+        ''')
+        .eq('id', ministryId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -463,7 +473,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   }
 
   Future<ChurchAsset?> _fetchChurchAssetById(String assetId) async {
-    final row = await _client.from('church_assets').select('''
+    final row = await _client
+        .from('church_assets')
+        .select('''
           id,
           church_id,
           category,
@@ -473,7 +485,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           location,
           notes,
           created_at
-        ''').eq('id', assetId).maybeSingle();
+        ''')
+        .eq('id', assetId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -483,7 +497,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   }
 
   Future<ChurchVisitor?> _fetchChurchVisitorById(String visitorId) async {
-    final row = await _client.from('church_visitors').select('''
+    final row = await _client
+        .from('church_visitors')
+        .select('''
           id,
           church_id,
           full_name,
@@ -492,7 +508,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           first_visit_at,
           notes,
           created_at
-        ''').eq('id', visitorId).maybeSingle();
+        ''')
+        .eq('id', visitorId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -502,7 +520,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   }
 
   Future<ChurchExpense?> _fetchChurchExpenseById(String expenseId) async {
-    final row = await _client.from('church_expenses').select('''
+    final row = await _client
+        .schema('comunhao')
+        .from('church_expenses')
+        .select('''
           id,
           church_id,
           category,
@@ -522,7 +543,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           rejection_reason,
           is_demo,
           created_at
-        ''').eq('id', expenseId).maybeSingle();
+        ''')
+        .eq('id', expenseId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -534,7 +557,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   Future<ChurchCommunication?> _fetchChurchCommunicationById(
     String communicationId,
   ) async {
-    final row = await _client.from('church_communications').select('''
+    final row = await _client
+        .from('church_communications')
+        .select('''
           id,
           church_id,
           channel,
@@ -558,7 +583,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
               full_name
             )
           )
-        ''').eq('id', communicationId).maybeSingle();
+        ''')
+        .eq('id', communicationId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -643,15 +670,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       '''),
       _client.from('memberships').select('profile_id, role, status'),
       _client.from('church_applications').select('id, status'),
-      _client.from('church_subscription_requests').select('id, status'),
-      _client.rpc(
-        'get_wallet_withdrawal_requests',
-        params: {'p_limit': 500},
-      ),
-      _client.rpc(
-        'get_wallet_dashboard',
-        params: {'p_owner_type': 'platform'},
-      ),
+      _client.schema('comunhao').from('church_subscription_requests').select('id, status'),
+      _client.schema('comunhao').rpc('get_wallet_withdrawal_requests', params: {'p_limit': 500}),
+      _client.schema('comunhao').rpc('get_wallet_dashboard', params: {'p_owner_type': 'platform'}),
     ]);
 
     final churchRows = (results[0] as List<dynamic>)
@@ -676,8 +697,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     var activeChurches = 0;
     for (final row in churchRows) {
       final subscription = _extractSingleMap(row['church_subscriptions']);
-      final status =
-          subscription == null ? null : subscription['status'] as String?;
+      final status = subscription == null
+          ? null
+          : subscription['status'] as String?;
       final churchIsActive = (row['active'] as bool?) ?? true;
       final isOperational =
           status == null || (status != 'suspended' && status != 'cancelled');
@@ -758,7 +780,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<PlatformUser>> fetchPlatformUsers() async {
-    final rows = await _client.from('profiles').select('''
+    final rows = await _client
+        .from('profiles')
+        .select('''
           id,
           full_name,
           phone,
@@ -778,7 +802,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
               slug
             )
           )
-        ''').order('created_at', ascending: false);
+        ''')
+        .order('created_at', ascending: false);
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -809,8 +834,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       final filtered = churchId != null && churchId.isNotEmpty
           ? query.eq('church_id', churchId)
           : query;
-      final rows =
-          await filtered.order('created_at', ascending: false).limit(limit);
+      final rows = await filtered
+          .order('created_at', ascending: false)
+          .limit(limit);
 
       return rows
           .whereType<Map<String, dynamic>>()
@@ -828,14 +854,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     required bool active,
   }) async {
     if (active) {
-      await _client.from('platform_roles').upsert(
-        {
-          'profile_id': profileId,
-          'role': role,
-          'status': 'active',
-        },
-        onConflict: 'profile_id,role',
-      );
+      await _client.from('platform_roles').upsert({
+        'profile_id': profileId,
+        'role': role,
+        'status': 'active',
+      }, onConflict: 'profile_id,role');
     } else {
       await _client
           .from('platform_roles')
@@ -867,7 +890,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ChurchApplication>> fetchOwnChurchApplications() async {
-    final rows = await _client.from('church_applications').select('''
+    final rows = await _client
+        .from('church_applications')
+        .select('''
           id,
           pastor_profile_id,
           church_name,
@@ -891,7 +916,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           reviewed_at,
           review_notes,
           approved_church_id
-        ''').order('created_at', ascending: false);
+        ''')
+        .order('created_at', ascending: false);
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -907,23 +933,24 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = application.id == null
         ? await _client
-            .from('church_applications')
-            .insert(payload)
-            .select()
-            .single()
+              .from('church_applications')
+              .insert(payload)
+              .select()
+              .single()
         : await _client
-            .from('church_applications')
-            .update(payload)
-            .eq('id', application.id!)
-            .select()
-            .single();
+              .from('church_applications')
+              .update(payload)
+              .eq('id', application.id!)
+              .select()
+              .single();
 
     return ChurchApplication.fromMap(row);
   }
 
   @override
   Future<ChurchApplication> submitChurchApplication(
-      String applicationId) async {
+    String applicationId,
+  ) async {
     final row = await _client.rpc(
       'submit_church_application',
       params: {'p_application_id': applicationId},
@@ -1011,10 +1038,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       throw ArgumentError('Introduz um nome valido para a igreja.');
     }
 
-    await _client.from('churches').update({'name': cleanName}).eq(
-      'id',
-      churchId,
-    );
+    await _client
+        .from('churches')
+        .update({'name': cleanName})
+        .eq('id', churchId);
   }
 
   @override
@@ -1038,15 +1065,18 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       return clean == null || clean.isEmpty ? null : clean;
     }
 
-    await _client.from('churches').update({
-      'name': cleanName,
-      'phone': cleanText(phone),
-      'email': cleanText(email),
-      'tagline': cleanText(tagline),
-      'logo_url': cleanText(logoUrl),
-      'primary_color': cleanText(primaryColor),
-      'secondary_color': cleanText(secondaryColor),
-    }).eq('id', churchId);
+    await _client
+        .from('churches')
+        .update({
+          'name': cleanName,
+          'phone': cleanText(phone),
+          'email': cleanText(email),
+          'tagline': cleanText(tagline),
+          'logo_url': cleanText(logoUrl),
+          'primary_color': cleanText(primaryColor),
+          'secondary_color': cleanText(secondaryColor),
+        })
+        .eq('id', churchId);
   }
 
   @override
@@ -1060,30 +1090,48 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ManagedMember>> fetchChurchMembers(String churchId) async {
-    final rows = await _client.from('memberships').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('memberships')
+        .select('''
           id,
           church_id,
           profile_id,
           role,
           status,
-          entry_date,
-          approved_at,
-          neighborhood,
-          gender,
-          last_activity_at,
-          created_at,
-          profile:profiles (
-            id,
-            full_name,
-            phone,
-            birth_date
-          )
-        ''').eq('church_id', churchId).order('created_at');
+          created_at
+        ''')
+        .eq('church_id', churchId)
+        .order('created_at');
 
-    return rows
+    final membershipRows = rows
         .whereType<Map<String, dynamic>>()
-        .map(ManagedMember.fromMap)
+        .map((row) => Map<String, dynamic>.from(row))
         .toList();
+    final profileIds = membershipRows
+        .map((row) => row['profile_id'])
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (profileIds.isNotEmpty) {
+      final profiles = await _client
+          .schema('comunhao')
+          .from('profiles')
+          .select('id, full_name, phone, birth_date')
+          .inFilter('id', profileIds);
+      final profileById = <String, Map<String, dynamic>>{
+        for (final profile in profiles.whereType<Map<String, dynamic>>())
+          (profile['id'] as String): Map<String, dynamic>.from(profile),
+      };
+      for (final row in membershipRows) {
+        final profileId = row['profile_id'] as String?;
+        final profile = profileById[profileId];
+        if (profile != null) row['profile'] = profile;
+      }
+    }
+
+    return membershipRows.map(ManagedMember.fromMap).toList();
   }
 
   @override
@@ -1117,7 +1165,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
             phone,
             birth_date
           )
-        ''').single();
+        ''')
+        .single();
 
     return ManagedMember.fromMap(row);
   }
@@ -1129,6 +1178,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     List<dynamic> rows;
     try {
       rows = await _client
+          .schema('comunhao')
           .from('announcements')
           .select('''
             id,
@@ -1147,6 +1197,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     } catch (_) {
       try {
         rows = await _client
+            .schema('comunhao')
             .from('announcements')
             .select('''
               id,
@@ -1163,6 +1214,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
             .order('created_at', ascending: false);
       } catch (_) {
         rows = await _client
+            .schema('comunhao')
             .from('announcements')
             .select('''
               id,
@@ -1199,8 +1251,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       'church_id': churchId,
       'title': title.trim(),
       'body': body.trim(),
-      'image_url':
-          imageUrl == null || imageUrl.trim().isEmpty ? null : imageUrl.trim(),
+      'image_url': imageUrl == null || imageUrl.trim().isEmpty
+          ? null
+          : imageUrl.trim(),
       'pinned': pinned,
       'published_at': publishedAt?.toUtc().toIso8601String(),
       if (announcementId == null && _currentUserId != null)
@@ -1209,7 +1262,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     try {
       final row = announcementId == null
-          ? await _client.from('announcements').insert(payload).select('''
+          ? await _client
+                .schema('comunhao')
+                .from('announcements')
+                .insert(payload)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1219,12 +1276,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 pinned,
                 published_at,
                 created_at
-              ''').single()
+              ''')
+                .single()
           : await _client
-              .from('announcements')
-              .update(payload)
-              .eq('id', announcementId)
-              .select('''
+                .schema('comunhao')
+                .from('announcements')
+                .update(payload)
+                .eq('id', announcementId)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1234,7 +1293,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 pinned,
                 published_at,
                 created_at
-              ''').single();
+              ''')
+                .single();
 
       return ManagedAnnouncement.fromMap(row);
     } catch (error) {
@@ -1253,7 +1313,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       };
 
       final row = announcementId == null
-          ? await _client.from('announcements').insert(legacyPayload).select('''
+          ? await _client
+                .schema('comunhao')
+                .from('announcements')
+                .insert(legacyPayload)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1261,12 +1325,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 pinned,
                 published_at,
                 created_at
-              ''').single()
+              ''')
+                .single()
           : await _client
-              .from('announcements')
-              .update(legacyPayload)
-              .eq('id', announcementId)
-              .select('''
+                .schema('comunhao')
+                .from('announcements')
+                .update(legacyPayload)
+                .eq('id', announcementId)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1274,7 +1340,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 pinned,
                 published_at,
                 created_at
-              ''').single();
+              ''')
+                .single();
 
       return ManagedAnnouncement.fromMap(row);
     }
@@ -1282,7 +1349,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<void> deleteChurchAnnouncement(String announcementId) async {
-    await _client.from('announcements').delete().eq('id', announcementId);
+    await _client
+        .schema('comunhao')
+        .from('announcements')
+        .delete()
+        .eq('id', announcementId);
   }
 
   @override
@@ -1300,6 +1371,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     } catch (_) {
       try {
         final rows = await _client
+            .schema('comunhao')
             .from('donation_campaigns')
             .select('''
               id,
@@ -1323,6 +1395,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
             .toList();
       } catch (_) {
         final rows = await _client
+            .schema('comunhao')
             .from('donation_campaigns')
             .select('''
               id,
@@ -1375,7 +1448,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     try {
       final row = campaignId == null
-          ? await _client.from('donation_campaigns').insert(payload).select('''
+          ? await _client
+                .schema('comunhao')
+                .from('donation_campaigns')
+                .insert(payload)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1388,12 +1465,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 active,
                 campaign_status,
                 created_at
-              ''').single()
+              ''')
+                .single()
           : await _client
-              .from('donation_campaigns')
-              .update(payload)
-              .eq('id', campaignId)
-              .select('''
+                .schema('comunhao')
+                .from('donation_campaigns')
+                .update(payload)
+                .eq('id', campaignId)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1406,7 +1485,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 active,
                 campaign_status,
                 created_at
-              ''').single();
+              ''')
+                .single();
 
       return ManagedCampaign.fromMap(row);
     } catch (_) {
@@ -1425,16 +1505,18 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       };
       final row = campaignId == null
           ? await _client
-              .from('donation_campaigns')
-              .insert(legacyPayload)
-              .select()
-              .single()
+                .schema('comunhao')
+                .from('donation_campaigns')
+                .insert(legacyPayload)
+                .select()
+                .single()
           : await _client
-              .from('donation_campaigns')
-              .update(legacyPayload)
-              .eq('id', campaignId)
-              .select()
-              .single();
+                .schema('comunhao')
+                .from('donation_campaigns')
+                .update(legacyPayload)
+                .eq('id', campaignId)
+                .select()
+                .single();
 
       return ManagedCampaign.fromMap(row);
     }
@@ -1443,12 +1525,17 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   @override
   Future<void> archiveChurchCampaign(String campaignId) async {
     try {
-      await _client.from('donation_campaigns').update(
-          {'active': false, 'campaign_status': 'closed'}).eq('id', campaignId);
+      await _client
+          .schema('comunhao')
+          .from('donation_campaigns')
+          .update({'active': false, 'campaign_status': 'closed'})
+          .eq('id', campaignId);
     } catch (_) {
       await _client
+          .schema('comunhao')
           .from('donation_campaigns')
-          .update({'active': false}).eq('id', campaignId);
+          .update({'active': false})
+          .eq('id', campaignId);
     }
   }
 
@@ -1456,7 +1543,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   Future<List<ManagedEvent>> fetchChurchEvents(String churchId) async {
     List<dynamic> rows;
     try {
-      rows = await _client.from('events').select('''
+      rows = await _client
+          .schema('comunhao')
+          .from('events')
+          .select('''
             id,
             church_id,
             title,
@@ -1477,10 +1567,15 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
             registration_required,
             capacity,
             created_at
-          ''').eq('church_id', churchId).order('starts_at');
+          ''')
+          .eq('church_id', churchId)
+          .order('starts_at');
     } catch (_) {
       try {
-        rows = await _client.from('events').select('''
+        rows = await _client
+            .schema('comunhao')
+            .from('events')
+            .select('''
               id,
               church_id,
               title,
@@ -1500,9 +1595,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
               registration_required,
               capacity,
               created_at
-            ''').eq('church_id', churchId).order('starts_at');
+            ''')
+            .eq('church_id', churchId)
+            .order('starts_at');
       } catch (_) {
-        rows = await _client.from('events').select('''
+        rows = await _client
+            .schema('comunhao')
+            .from('events')
+            .select('''
               id,
               church_id,
               title,
@@ -1514,7 +1614,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
               registration_required,
               capacity,
               created_at
-            ''').eq('church_id', churchId).order('starts_at');
+            ''')
+            .eq('church_id', churchId)
+            .order('starts_at');
       }
     }
 
@@ -1552,10 +1654,12 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       'description': description == null || description.trim().isEmpty
           ? null
           : description.trim(),
-      'location':
-          location == null || location.trim().isEmpty ? null : location.trim(),
-      'category':
-          category == null || category.trim().isEmpty ? null : category.trim(),
+      'location': location == null || location.trim().isEmpty
+          ? null
+          : location.trim(),
+      'category': category == null || category.trim().isEmpty
+          ? null
+          : category.trim(),
       'status': status ?? 'draft',
       'visibility': visibility ?? 'members',
       'cover_image_url': coverImageUrl == null || coverImageUrl.trim().isEmpty
@@ -1578,7 +1682,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     try {
       final row = eventId == null
-          ? await _client.from('events').insert(payload).select('''
+          ? await _client
+                .schema('comunhao')
+                .from('events')
+                .insert(payload)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1599,12 +1707,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 registration_required,
                 capacity,
                 created_at
-              ''').single()
+              ''')
+                .single()
           : await _client
-              .from('events')
-              .update(payload)
-              .eq('id', eventId)
-              .select('''
+                .schema('comunhao')
+                .from('events')
+                .update(payload)
+                .eq('id', eventId)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1624,7 +1734,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 registration_required,
                 capacity,
                 created_at
-              ''').single();
+              ''')
+                .single();
 
       return ManagedEvent.fromMap(row);
     } catch (error) {
@@ -1637,7 +1748,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
       try {
         final row = eventId == null
-            ? await _client.from('events').insert(compatiblePayload).select('''
+            ? await _client
+                  .schema('comunhao')
+                  .from('events')
+                  .insert(compatiblePayload)
+                  .select('''
                   id,
                   church_id,
                   title,
@@ -1658,12 +1773,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                   registration_required,
                   capacity,
                   created_at
-                ''').single()
+                ''')
+                  .single()
             : await _client
-                .from('events')
-                .update(compatiblePayload)
-                .eq('id', eventId)
-                .select('''
+                  .schema('comunhao')
+                  .from('events')
+                  .update(compatiblePayload)
+                  .eq('id', eventId)
+                  .select('''
                   id,
                   church_id,
                   title,
@@ -1683,7 +1800,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                   registration_required,
                   capacity,
                   created_at
-                ''').single();
+                ''')
+                  .single();
 
         return ManagedEvent.fromMap(row);
       } catch (_) {
@@ -1710,7 +1828,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       };
 
       final row = eventId == null
-          ? await _client.from('events').insert(legacyPayload).select('''
+          ? await _client
+                .schema('comunhao')
+                .from('events')
+                .insert(legacyPayload)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1723,12 +1845,14 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 registration_required,
                 capacity,
                 created_at
-              ''').single()
+              ''')
+                .single()
           : await _client
-              .from('events')
-              .update(legacyPayload)
-              .eq('id', eventId)
-              .select('''
+                .schema('comunhao')
+                .from('events')
+                .update(legacyPayload)
+                .eq('id', eventId)
+                .select('''
                 id,
                 church_id,
                 title,
@@ -1741,7 +1865,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
                 registration_required,
                 capacity,
                 created_at
-              ''').single();
+              ''')
+                .single();
 
       return ManagedEvent.fromMap(row);
     }
@@ -1749,7 +1874,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<void> deleteChurchEvent(String eventId) async {
-    await _client.from('events').delete().eq('id', eventId);
+    await _client.schema('comunhao').from('events').delete().eq('id', eventId);
   }
 
   @override
@@ -1758,6 +1883,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     int limit = 10,
   }) async {
     final rows = await _client
+        .schema('comunhao')
         .from('prayer_requests')
         .select('''
           id,
@@ -1766,15 +1892,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           title,
           description,
           is_private,
-          visibility,
-          anonymous_request,
-          allow_responses,
           status,
-          created_at,
-          profile:profiles (
-            full_name,
-            phone
-          )
+          created_at
         ''')
         .eq('church_id', churchId)
         .order('created_at', ascending: false)
@@ -1790,7 +1909,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   Future<List<ManagedPrayerResponse>> fetchPrayerRequestResponses(
     String prayerRequestId,
   ) async {
-    final rows = await _client.from('prayer_request_responses').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('prayer_request_responses')
+        .select('''
           id,
           prayer_request_id,
           church_id,
@@ -1800,7 +1922,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           responder:profiles (
             full_name
           )
-        ''').eq('prayer_request_id', prayerRequestId).order('created_at');
+        ''')
+        .eq('prayer_request_id', prayerRequestId)
+        .order('created_at');
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -1818,11 +1942,15 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       throw StateError('Sessao expirada. Entra novamente para responder.');
     }
 
-    final row = await _client.from('prayer_request_responses').insert({
-      'prayer_request_id': prayerRequestId,
-      'responder_profile_id': responderId,
-      'body': body.trim(),
-    }).select('''
+    final row = await _client
+        .schema('comunhao')
+        .from('prayer_request_responses')
+        .insert({
+          'prayer_request_id': prayerRequestId,
+          'responder_profile_id': responderId,
+          'body': body.trim(),
+        })
+        .select('''
           id,
           prayer_request_id,
           church_id,
@@ -1832,18 +1960,23 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           responder:profiles (
             full_name
           )
-        ''').single();
+        ''')
+        .single();
 
     await _client
+        .schema('comunhao')
         .from('prayer_requests')
-        .update({'status': 'answered'}).eq('id', prayerRequestId);
+        .update({'status': 'answered'})
+        .eq('id', prayerRequestId);
 
     return ManagedPrayerResponse.fromMap(row);
   }
 
   @override
   Future<List<ChurchMinistry>> fetchChurchMinistries(String churchId) async {
-    final rows = await _client.from('church_ministries').select('''
+    final rows = await _client
+        .from('church_ministries')
+        .select('''
           id,
           church_id,
           name,
@@ -1860,7 +1993,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           ministry_members (
             membership_id
           )
-        ''').eq('church_id', churchId).order('name');
+        ''')
+        .eq('church_id', churchId)
+        .order('name');
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -1890,16 +2025,16 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = ministryId == null
         ? await _client
-            .from('church_ministries')
-            .insert(payload)
-            .select('id')
-            .single()
+              .from('church_ministries')
+              .insert(payload)
+              .select('id')
+              .single()
         : await _client
-            .from('church_ministries')
-            .update(payload)
-            .eq('id', ministryId)
-            .select('id')
-            .single();
+              .from('church_ministries')
+              .update(payload)
+              .eq('id', ministryId)
+              .select('id')
+              .single();
 
     final resolvedId = (row['id'] as String?) ?? ministryId;
     if (resolvedId == null) {
@@ -1918,7 +2053,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     }.toList(growable: false);
 
     if (normalizedIds.isNotEmpty) {
-      await _client.from('ministry_members').insert(
+      await _client
+          .from('ministry_members')
+          .insert(
             normalizedIds
                 .map(
                   (membershipId) => {
@@ -1947,7 +2084,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ChurchAsset>> fetchChurchAssets(String churchId) async {
-    final rows = await _client.from('church_assets').select('''
+    final rows = await _client
+        .from('church_assets')
+        .select('''
           id,
           church_id,
           category,
@@ -1957,7 +2096,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           location,
           notes,
           created_at
-        ''').eq('church_id', churchId).order('created_at', ascending: false);
+        ''')
+        .eq('church_id', churchId)
+        .order('created_at', ascending: false);
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -1982,8 +2123,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       'name': name.trim(),
       'quantity': quantity,
       'item_condition': itemCondition,
-      'location':
-          location == null || location.trim().isEmpty ? null : location.trim(),
+      'location': location == null || location.trim().isEmpty
+          ? null
+          : location.trim(),
       'notes': notes == null || notes.trim().isEmpty ? null : notes.trim(),
       if (assetId == null && _currentUserId != null)
         'created_by': _currentUserId,
@@ -1991,16 +2133,16 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = assetId == null
         ? await _client
-            .from('church_assets')
-            .insert(payload)
-            .select('id')
-            .single()
+              .from('church_assets')
+              .insert(payload)
+              .select('id')
+              .single()
         : await _client
-            .from('church_assets')
-            .update(payload)
-            .eq('id', assetId)
-            .select('id')
-            .single();
+              .from('church_assets')
+              .update(payload)
+              .eq('id', assetId)
+              .select('id')
+              .single();
 
     final resolvedId = (row['id'] as String?) ?? assetId;
     if (resolvedId == null) {
@@ -2065,16 +2207,16 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = visitorId == null
         ? await _client
-            .from('church_visitors')
-            .insert(payload)
-            .select('id')
-            .single()
+              .from('church_visitors')
+              .insert(payload)
+              .select('id')
+              .single()
         : await _client
-            .from('church_visitors')
-            .update(payload)
-            .eq('id', visitorId)
-            .select('id')
-            .single();
+              .from('church_visitors')
+              .update(payload)
+              .eq('id', visitorId)
+              .select('id')
+              .single();
 
     final resolvedId = (row['id'] as String?) ?? visitorId;
     if (resolvedId == null) {
@@ -2095,7 +2237,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ChurchExpense>> fetchChurchExpenses(String churchId) async {
-    final rows = await _client.from('church_expenses').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('church_expenses')
+        .select('''
           id,
           church_id,
           category,
@@ -2115,7 +2260,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           rejection_reason,
           is_demo,
           created_at
-        ''').eq('church_id', churchId).order('spent_at', ascending: false);
+        ''')
+        .eq('church_id', churchId)
+        .order('spent_at', ascending: false);
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -2154,10 +2301,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           : paymentMethod.trim(),
       'payment_reference':
           paymentReference == null || paymentReference.trim().isEmpty
-              ? null
-              : paymentReference.trim(),
-      'proof_url':
-          proofUrl == null || proofUrl.trim().isEmpty ? null : proofUrl.trim(),
+          ? null
+          : paymentReference.trim(),
+      'proof_url': proofUrl == null || proofUrl.trim().isEmpty
+          ? null
+          : proofUrl.trim(),
       'cost_center': costCenter == null || costCenter.trim().isEmpty
           ? null
           : costCenter.trim(),
@@ -2171,16 +2319,18 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = expenseId == null
         ? await _client
-            .from('church_expenses')
-            .insert(payload)
-            .select('id')
-            .single()
+              .schema('comunhao')
+              .from('church_expenses')
+              .insert(payload)
+              .select('id')
+              .single()
         : await _client
-            .from('church_expenses')
-            .update(payload)
-            .eq('id', expenseId)
-            .select('id')
-            .single();
+              .schema('comunhao')
+              .from('church_expenses')
+              .update(payload)
+              .eq('id', expenseId)
+              .select('id')
+              .single();
 
     final resolvedId = (row['id'] as String?) ?? expenseId;
     if (resolvedId == null) {
@@ -2196,14 +2346,17 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<void> deleteChurchExpense(String expenseId) async {
-    await _client.from('church_expenses').delete().eq('id', expenseId);
+    await _client.schema('comunhao').from('church_expenses').delete().eq('id', expenseId);
   }
 
   @override
   Future<List<ChurchCommunication>> fetchChurchCommunications(
     String churchId,
   ) async {
-    final rows = await _client.from('church_communications').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('church_communications')
+        .select('''
           id,
           church_id,
           channel,
@@ -2216,18 +2369,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           status,
           scheduled_at,
           sent_at,
-          created_at,
-          ministry:church_ministries (
-            id,
-            name
-          ),
-          membership:memberships (
-            id,
-            profile:profiles (
-              full_name
-            )
-          )
-        ''').eq('church_id', churchId).order('created_at', ascending: false);
+          created_at
+        ''')
+        .eq('church_id', churchId)
+        .order('created_at', ascending: false);
 
     return rows
         .whereType<Map<String, dynamic>>()
@@ -2255,8 +2400,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       'audience_type': audienceType,
       'target_role':
           audienceType == 'group' && targetRole != null && targetRole.isNotEmpty
-              ? targetRole
-              : null,
+          ? targetRole
+          : null,
       'ministry_id': audienceType == 'ministry' ? ministryId : null,
       'membership_id': audienceType == 'person' ? membershipId : null,
       'title': title.trim(),
@@ -2269,29 +2414,25 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
     final row = communicationId == null
         ? await _client
-            .from('church_communications')
-            .insert(payload)
-            .select('id')
-            .single()
+              .from('church_communications')
+              .insert(payload)
+              .select('id')
+              .single()
         : await _client
-            .from('church_communications')
-            .update(payload)
-            .eq('id', communicationId)
-            .select('id')
-            .single();
+              .from('church_communications')
+              .update(payload)
+              .eq('id', communicationId)
+              .select('id')
+              .single();
 
     final resolvedId = (row['id'] as String?) ?? communicationId;
     if (resolvedId == null) {
-      throw StateError(
-        'Comunicacao nao encontrada depois de guardar.',
-      );
+      throw StateError('Comunicacao nao encontrada depois de guardar.');
     }
 
     final communication = await _fetchChurchCommunicationById(resolvedId);
     if (communication == null) {
-      throw StateError(
-        'Comunicacao nao encontrada depois de guardar.',
-      );
+      throw StateError('Comunicacao nao encontrada depois de guardar.');
     }
     return communication;
   }
@@ -2306,7 +2447,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<ChurchSubscription?> fetchChurchSubscription(String churchId) async {
-    final row = await _client.from('church_subscriptions').select('''
+    final row = await _client
+        .schema('comunhao')
+        .from('church_subscriptions')
+        .select('''
           church_id,
           plan_code,
           status,
@@ -2314,7 +2458,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           current_period_ends_at,
           grace_period_ends_at,
           admin_notes
-        ''').eq('church_id', churchId).maybeSingle();
+        ''')
+        .eq('church_id', churchId)
+        .maybeSingle();
 
     if (row == null) {
       return null;
@@ -2326,9 +2472,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   @override
   Future<List<SubscriptionPlan>> fetchSubscriptionPlans() async {
     final rows = await _client
+        .schema('comunhao')
         .from('subscription_plans')
         .select(
-            'code, name, description, price_mzn, member_limit, admin_limit, billing_cycle_days, features, is_paid')
+          'code, name, description, price_mzn, member_limit, admin_limit, billing_cycle_days, features, is_paid',
+        )
         .eq('is_public', true)
         .order('sort_order');
 
@@ -2342,7 +2490,10 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
   Future<List<ChurchSubscriptionRequest>> fetchChurchSubscriptionRequests(
     String churchId,
   ) async {
-    final rows = await _client.from('church_subscription_requests').select('''
+    final rows = await _client
+        .schema('comunhao')
+        .from('church_subscription_requests')
+        .select('''
           id,
           church_id,
           requested_plan_code,
@@ -2357,7 +2508,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           expected_amount_mzn,
           payment_submitted_at,
           requested_by
-        ''').eq('church_id', churchId).order('requested_at', ascending: false);
+        ''')
+        .eq('church_id', churchId)
+        .order('requested_at', ascending: false);
 
     return _hydrateSubscriptionRequestRows(rows);
   }
@@ -2411,7 +2564,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ChurchApplication>> fetchApplicationsForReview() async {
-    final rows = await _client.from('church_applications').select('''
+    final rows = await _client
+        .from('church_applications')
+        .select('''
           id,
           pastor_profile_id,
           church_name,
@@ -2435,7 +2590,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           reviewed_at,
           review_notes,
           approved_church_id
-        ''').order('submitted_at', ascending: true);
+        ''')
+        .order('submitted_at', ascending: true);
 
     final applicationRows = rows
         .whereType<Map<String, dynamic>>()
@@ -2499,16 +2655,13 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     try {
       await _client.rpc(
         'admin_set_church_active_state',
-        params: {
-          'p_church_id': churchId,
-          'p_active': active,
-          'p_notes': notes,
-        },
+        params: {'p_church_id': churchId, 'p_active': active, 'p_notes': notes},
       );
     } catch (_) {
       await _client
           .from('churches')
-          .update({'active': active}).eq('id', churchId);
+          .update({'active': active})
+          .eq('id', churchId);
     }
 
     final overview = await _fetchChurchOverviewById(churchId);
@@ -2641,8 +2794,11 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
 
   @override
   Future<List<ChurchSubscriptionRequest>>
-      fetchPendingSubscriptionRequests() async {
-    final rows = await _client.from('church_subscription_requests').select('''
+  fetchPendingSubscriptionRequests() async {
+    final rows = await _client
+        .schema('comunhao')
+        .from('church_subscription_requests')
+        .select('''
           id,
           church_id,
           requested_plan_code,
@@ -2657,7 +2813,8 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
           expected_amount_mzn,
           payment_submitted_at,
           requested_by
-        ''').order('requested_at');
+        ''')
+        .order('requested_at');
 
     return _hydrateSubscriptionRequestRows(rows);
   }
@@ -2695,8 +2852,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       return null;
     }
 
-    final subscription =
-        ChurchSubscription.fromMap(Map<String, dynamic>.from(result as Map));
+    final subscription = ChurchSubscription.fromMap(
+      Map<String, dynamic>.from(result as Map),
+    );
     await _tryCreatePlatformAuditLog(
       action: 'church.subscription_request.reviewed',
       targetType: 'subscription_request',
@@ -2738,8 +2896,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
       },
     );
 
-    final subscription =
-        ChurchSubscription.fromMap(Map<String, dynamic>.from(result as Map));
+    final subscription = ChurchSubscription.fromMap(
+      Map<String, dynamic>.from(result as Map),
+    );
     await _tryCreatePlatformAuditLog(
       action: 'church.subscription.updated',
       targetType: 'church',

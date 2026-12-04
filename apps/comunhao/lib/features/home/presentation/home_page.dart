@@ -307,6 +307,8 @@ class _HomePageState extends State<HomePage> {
                 churchId: widget.church.id,
                 personName: widget.currentMember.fullName,
                 logoAssetPath: 'assets/branding/comunhao.png',
+                showCloseButton: true,
+                onOpenPrayer: () => widget.onNavigate?.call(6),
               ),
               const SizedBox(height: 16),
               _SocialWelcomeCard(

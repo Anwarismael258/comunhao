@@ -19,6 +19,7 @@ class NotificationRepository {
   Future<List<InternalNotification>> fetchNotifications(
       {int limit = 40}) async {
     final rows = await _client
+        .schema('public')
         .from('internal_notifications')
         .select('*, churches(name)')
         .eq('recipient_profile_id', _profileId)
@@ -34,6 +35,7 @@ class NotificationRepository {
 
   Future<int> fetchUnreadCount() async {
     final rows = await _client
+        .schema('public')
         .from('internal_notifications')
         .select('id')
         .eq('recipient_profile_id', _profileId)
@@ -45,26 +47,30 @@ class NotificationRepository {
   }
 
   Future<void> markRead(String notificationId) async {
-    await _client.rpc(
+    await _client.schema('public').rpc(
       'mark_internal_notification_read',
       params: {'p_notification_id': notificationId},
     );
   }
 
   Future<void> markAllRead() async {
-    await _client.rpc('mark_all_internal_notifications_read');
+    await _client.schema('public').rpc('mark_all_internal_notifications_read');
   }
 
   Future<void> archive(String notificationId) async {
-    await _client.rpc(
+    await _client.schema('public').rpc(
       'archive_internal_notification',
       params: {'p_notification_id': notificationId},
     );
   }
 
   Future<NotificationPreferences> fetchPreferences() async {
-    await _client.rpc('ensure_notification_preferences');
+    await _client.schema('public').rpc(
+      'ensure_notification_preferences',
+      params: {'p_profile_id': _profileId},
+    );
     final row = await _client
+        .schema('public')
         .from('notification_preferences')
         .select()
         .eq('profile_id', _profileId)
@@ -77,6 +83,7 @@ class NotificationRepository {
     NotificationPreferences preferences,
   ) async {
     final row = await _client
+        .schema('public')
         .from('notification_preferences')
         .update(preferences.toUpdateMap())
         .eq('profile_id', _profileId)

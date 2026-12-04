@@ -15,14 +15,26 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const amount = Number(body.amount);
   const provider = String(body.provider || "").toLowerCase();
-  const phone = String(body.phone_number || user.phone || "").trim();
+  const phone = String(user.phone || "").trim();
   if (!Number.isFinite(amount) || amount <= 0 || !["mpesa", "emola"].includes(provider) || !phone) return json({ error: "invalid_payment_arguments" }, 400);
-  const reference = `COM${Date.now()}`;
+  const { data: intent, error: intentError } = await client
+    .schema("comunhao")
+    .rpc("create_member_wallet_deposit_intent", {
+      p_amount: amount,
+      p_provider: provider,
+    });
+  if (intentError || !intent?.reference) return json({ error: "deposit_intent_failed" }, 503);
+  const reference = String(intent.reference);
   const apiToken = Deno.env.get("PAYSUITE_API_TOKEN") || "";
   if (!apiToken) return json({ error: "paysuite_not_configured" }, 503);
   const baseUrl = (Deno.env.get("PAYSUITE_BASE_URL") || "https://paysuite.tech").replace(/\/$/, "");
   const callbackUrl = `${supabaseUrl}/functions/v1/paysuite-webhook`;
-  const response = await fetch(`${baseUrl}/api/v1/payments`, { method: "POST", headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ amount, method: provider, reference, description: String(body.description || `Comunhao ${reference}`), customer_phone: phone, callback_url: callbackUrl }) });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/payments`, { method: "POST", headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ amount, method: provider, reference, description: String(body.description || `Comunhao deposito ${reference}`), customer_phone: phone, webhook_url: callbackUrl, callback_url: callbackUrl }) });
+  } catch (error) {
+    return json({ error: "paysuite_unreachable", message: String(error), reference }, 502);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) return json({ error: data.message || data.error || "paysuite_payment_failed", reference }, 502);
   const payment = data?.data ?? data;
