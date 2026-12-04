@@ -1,0 +1,81 @@
+name: Build Play Store AABs
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.4'
+          channel: stable
+          cache: true
+
+      - name: Configure member signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.MEMBERS_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MEMBERS_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MEMBERS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MEMBERS_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo 'Missing member signing secrets'; exit 1; }
+          mkdir -p apps/comunhao/android/keystore
+          echo "$KEYSTORE_B64" | base64 --decode > apps/comunhao/android/keystore/upload.jks
+          cat > apps/comunhao/android/key.properties <<EOF
+          storeFile=keystore/upload.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Build member AAB
+        working-directory: apps/comunhao
+        run: flutter build appbundle --release
+
+      - name: Configure church signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.CHURCH_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CHURCH_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CHURCH_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CHURCH_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo 'Missing church signing secrets'; exit 1; }
+          mkdir -p apps/comunhao_igreja/android/keystore
+          echo "$KEYSTORE_B64" | base64 --decode > apps/comunhao_igreja/android/keystore/upload.jks
+          cat > apps/comunhao_igreja/android/key.properties <<EOF
+          storeFile=keystore/upload.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Build church AAB
+        working-directory: apps/comunhao_igreja
+        run: flutter build appbundle --release
+
+      - name: Upload AABs
+        uses: actions/upload-artifact@v4
+        with:
+          name: comunhao-playstore-aabs-${{ github.run_number }}
+          if-no-files-found: error
+          path: |
+            apps/comunhao/build/app/outputs/bundle/release/app-release.aab
+            apps/comunhao_igreja/build/app/outputs/bundle/release/app-release.aab

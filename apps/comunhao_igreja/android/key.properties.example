@@ -1,0 +1,6 @@
+# Copy to key.properties and fill with the release keystore credentials.
+# Keep key.properties and the keystore private; they are ignored by Git.
+storeFile=../keystore/comunhao-igreja-upload.jks
+keyAlias=comunhao-igreja-upload
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
