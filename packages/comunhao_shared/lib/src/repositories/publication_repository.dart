@@ -401,15 +401,20 @@ class PublicationRepository {
   }
 
   Future<void> react(String publicationId, String reactionType) async {
-    await _client
-        .schema('public')
-        .rpc(
-          'react_to_pastoral_publication',
-          params: {
-            'p_publication_id': publicationId,
-            'p_reaction_type': reactionType,
-          },
-        );
+    try {
+      await _client
+          .schema('public')
+          .rpc(
+            'react_to_pastoral_publication',
+            params: {
+              'p_publication_id': publicationId,
+              'p_reaction_type': reactionType,
+            },
+          );
+    } on PostgrestException catch (error) {
+      if (error.code == '42883' || error.code == 'PGRST202') rethrow;
+      rethrow;
+    }
   }
 
   Future<void> comment({
@@ -417,16 +422,20 @@ class PublicationRepository {
     required String body,
     String? parentCommentId,
   }) async {
-    await _client
-        .schema('public')
-        .rpc(
-          'comment_on_pastoral_publication',
-          params: {
-            'p_publication_id': publicationId,
-            'p_body': body,
-            'p_parent_comment_id': parentCommentId,
-          },
-        );
+    try {
+      await _client
+          .schema('public')
+          .rpc(
+            'comment_on_pastoral_publication',
+            params: {
+              'p_publication_id': publicationId,
+              'p_body': body,
+              'p_parent_comment_id': parentCommentId,
+            },
+          );
+    } on PostgrestException {
+      rethrow;
+    }
   }
 
   Future<List<PastoralPublicationComment>> fetchComments(
@@ -473,10 +482,12 @@ class PublicationRepository {
   Future<List<PastoralPublicationReaction>> fetchReactions(
     String publicationId,
   ) async {
-    final rows = await _client
-        .schema('public')
-        .from('pastoral_publication_reactions')
-        .select('''
+    List<dynamic> rows;
+    try {
+      rows = await _client
+          .schema('public')
+          .from('pastoral_publication_reactions')
+          .select('''
           id,
           publication_id,
           profile_id,
@@ -488,8 +499,16 @@ class PublicationRepository {
             avatar_storage_path
           )
         ''')
-        .eq('publication_id', publicationId)
-        .order('created_at', ascending: false);
+          .eq('publication_id', publicationId)
+          .order('created_at', ascending: false);
+    } catch (_) {
+      rows = await _client
+          .schema('public')
+          .from('pastoral_publication_reactions')
+          .select('id, publication_id, profile_id, reaction_type, created_at')
+          .eq('publication_id', publicationId)
+          .order('created_at', ascending: false);
+    }
 
     final reactions = rows
         .whereType<Map<String, dynamic>>()

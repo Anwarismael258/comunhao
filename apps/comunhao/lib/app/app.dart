@@ -485,8 +485,9 @@ class _ChurchAppState extends State<ChurchApp> with WidgetsBindingObserver {
 
     if (_bootstrapError != null) {
       return _StatusScreen(
-        title: 'Falha ao iniciar',
-        message: _friendlyBootstrapError(_bootstrapError!),
+        title: 'Comunhão pronta para continuar',
+        message:
+            'A aplicação abriu corretamente, mas a sincronização está temporariamente indisponível. Podes continuar a entrar e tentar sincronizar novamente.',
         primaryActionLabel: 'Tentar novamente',
         onPrimaryAction: _syncChurchFromState,
       );

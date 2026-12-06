@@ -4,7 +4,7 @@ import '../models/care_requests.dart';
 
 class CareRepository {
   CareRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -12,29 +12,36 @@ class CareRepository {
     final rows = await _client
         .from('church_join_requests')
         .select(
-            '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)')
+          '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)',
+        )
         .eq('church_id', churchId)
         .order('created_at', ascending: false);
 
-    return _hydrateJoinAvatars(rows
-        .whereType<Map<String, dynamic>>()
-        .map(ChurchJoinRequest.fromMap)
-        .toList(growable: false));
+    return _hydrateJoinAvatars(
+      rows
+          .whereType<Map<String, dynamic>>()
+          .map(ChurchJoinRequest.fromMap)
+          .toList(growable: false),
+    );
   }
 
   Future<List<ChurchJoinRequest>> fetchChurchJoinRequests(
-      String churchId) async {
+    String churchId,
+  ) async {
     final rows = await _client
         .from('church_join_requests')
         .select(
-            '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)')
+          '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)',
+        )
         .eq('church_id', churchId)
         .order('created_at', ascending: false);
 
-    return _hydrateJoinAvatars(rows
-        .whereType<Map<String, dynamic>>()
-        .map(ChurchJoinRequest.fromMap)
-        .toList(growable: false));
+    return _hydrateJoinAvatars(
+      rows
+          .whereType<Map<String, dynamic>>()
+          .map(ChurchJoinRequest.fromMap)
+          .toList(growable: false),
+    );
   }
 
   Future<ChurchJoinRequest> createJoinRequest({
@@ -92,10 +99,12 @@ class CareRepository {
             'status': 'pending',
           }, onConflict: 'church_id,profile_id')
           .select(
-              '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)')
+            '*, profile:profiles(full_name, phone, avatar_url, avatar_storage_path)',
+          )
           .single();
-      return (await _hydrateJoinAvatars([ChurchJoinRequest.fromMap(row)]))
-          .first;
+      return (await _hydrateJoinAvatars([
+        ChurchJoinRequest.fromMap(row),
+      ])).first;
     }
   }
 
@@ -105,10 +114,7 @@ class CareRepository {
   }) async {
     final row = await _client.rpc(
       'respond_church_join_request',
-      params: {
-        'p_request_id': requestId,
-        'p_member_response': response,
-      },
+      params: {'p_request_id': requestId, 'p_member_response': response},
     );
     return ChurchJoinRequest.fromMap(Map<String, dynamic>.from(row as Map));
   }
@@ -128,11 +134,7 @@ class CareRepository {
   }) async {
     final row = await _client.rpc(
       'review_church_join_request',
-      params: {
-        'p_request_id': requestId,
-        'p_status': status,
-        'p_notes': notes,
-      },
+      params: {'p_request_id': requestId, 'p_status': status, 'p_notes': notes},
     );
     return ChurchJoinRequest.fromMap(Map<String, dynamic>.from(row as Map));
   }
@@ -143,45 +145,35 @@ class CareRepository {
     final rows = await _client
         .from('pastoral_requests')
         .select(
-            '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)')
+          '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)',
+        )
         .eq('church_id', churchId)
         .order('created_at', ascending: false);
 
-    return _hydratePastoralAvatars(rows
-        .whereType<Map<String, dynamic>>()
-        .map(PastoralCareRequest.fromMap)
-        .toList(growable: false));
+    return _hydratePastoralAvatars(
+      rows
+          .whereType<Map<String, dynamic>>()
+          .map(PastoralCareRequest.fromMap)
+          .toList(growable: false),
+    );
   }
 
   Future<List<PastoralCareRequest>> fetchChurchPastoralRequests(
     String churchId,
   ) async {
+    final pastoralRowsFuture = _client
+        .from('pastoral_requests')
+        .select(
+          '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)',
+        )
+        .eq('church_id', churchId)
+        .order('urgency', ascending: false)
+        .order('created_at', ascending: false);
+
+    final prayerRowsFuture = _fetchChurchPrayerRows(churchId);
     final results = await Future.wait<dynamic>([
-      _client
-          .from('pastoral_requests')
-          .select(
-              '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)')
-          .eq('church_id', churchId)
-          .order('urgency', ascending: false)
-          .order('created_at', ascending: false),
-      _client
-          .from('prayer_requests')
-          .select('''
-            id,
-            church_id,
-            profile_id,
-            profile:profiles(full_name, avatar_url, avatar_storage_path),
-            title,
-            description,
-            is_private,
-            visibility,
-            anonymous_request,
-            status,
-            created_at
-          ''')
-          .eq('church_id', churchId)
-          .order('created_at', ascending: false)
-          .limit(80),
+      pastoralRowsFuture,
+      prayerRowsFuture,
     ]);
 
     final pastoralRequests = (results[0] as List<dynamic>)
@@ -199,12 +191,52 @@ class CareRepository {
       ...await _hydratePastoralAvatars(prayerRequests),
     ];
     items.sort((a, b) {
-      final statusCompare =
-          _requestStatusRank(a.status).compareTo(_requestStatusRank(b.status));
+      final statusCompare = _requestStatusRank(
+        a.status,
+      ).compareTo(_requestStatusRank(b.status));
       if (statusCompare != 0) return statusCompare;
       return b.createdAt.compareTo(a.createdAt);
     });
     return items;
+  }
+
+  Future<List<dynamic>> _fetchChurchPrayerRows(String churchId) async {
+    try {
+      return await _client
+          .from('prayer_requests')
+          .select('''
+            id,
+            church_id,
+            profile_id,
+            profile:profiles(full_name, avatar_url, avatar_storage_path),
+            title,
+            description,
+            is_private,
+            visibility,
+            anonymous_request,
+            status,
+            created_at
+          ''')
+          .eq('church_id', churchId)
+          .order('created_at', ascending: false)
+          .limit(80);
+    } catch (_) {
+      // Older hosted schemas may not yet have visibility/anonymous_request or
+      // the profiles relationship. Keep prayer requests visible with the
+      // baseline columns while the additive backend migration is applied.
+      try {
+        return await _client
+            .from('prayer_requests')
+            .select(
+              'id, church_id, profile_id, title, description, is_private, status, created_at',
+            )
+            .eq('church_id', churchId)
+            .order('created_at', ascending: false)
+            .limit(80);
+      } catch (_) {
+        return const <dynamic>[];
+      }
+    }
   }
 
   Future<PastoralCareRequest> createPastoralRequest({
@@ -258,10 +290,12 @@ class CareRepository {
             'status': 'new',
           })
           .select(
-              '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)')
+            '*, profile:profiles(full_name, avatar_url, avatar_storage_path), assigned:memberships(profile:profiles(full_name)), responses:pastoral_request_responses(body, internal_only, created_at)',
+          )
           .single();
-      return (await _hydratePastoralAvatars([PastoralCareRequest.fromMap(row)]))
-          .first;
+      return (await _hydratePastoralAvatars([
+        PastoralCareRequest.fromMap(row),
+      ])).first;
     }
   }
 
@@ -306,8 +340,7 @@ class CareRepository {
       }
       return (await _hydratePastoralAvatars([
         PastoralCareRequest.fromPrayerMap(row),
-      ]))
-          .first;
+      ])).first;
     }
 
     final row = await _client.rpc(
@@ -354,13 +387,16 @@ class CareRepository {
     final rows = await _client
         .from('administrative_requests')
         .select(
-            '*, profile:profiles(full_name, avatar_url, avatar_storage_path)')
+          '*, profile:profiles(full_name, avatar_url, avatar_storage_path)',
+        )
         .eq('church_id', churchId)
         .order('created_at', ascending: false);
-    return _hydrateAdministrativeAvatars(rows
-        .whereType<Map<String, dynamic>>()
-        .map(AdministrativeRequest.fromMap)
-        .toList(growable: false));
+    return _hydrateAdministrativeAvatars(
+      rows
+          .whereType<Map<String, dynamic>>()
+          .map(AdministrativeRequest.fromMap)
+          .toList(growable: false),
+    );
   }
 
   Future<List<AdministrativeRequest>> fetchChurchAdministrativeRequests(
@@ -369,13 +405,16 @@ class CareRepository {
     final rows = await _client
         .from('administrative_requests')
         .select(
-            '*, profile:profiles(full_name, avatar_url, avatar_storage_path)')
+          '*, profile:profiles(full_name, avatar_url, avatar_storage_path)',
+        )
         .eq('church_id', churchId)
         .order('created_at', ascending: false);
-    return _hydrateAdministrativeAvatars(rows
-        .whereType<Map<String, dynamic>>()
-        .map(AdministrativeRequest.fromMap)
-        .toList(growable: false));
+    return _hydrateAdministrativeAvatars(
+      rows
+          .whereType<Map<String, dynamic>>()
+          .map(AdministrativeRequest.fromMap)
+          .toList(growable: false),
+    );
   }
 
   Future<AdministrativeRequest> createAdministrativeRequest({
@@ -412,12 +451,12 @@ class CareRepository {
             'status': 'new',
           })
           .select(
-              '*, profile:profiles(full_name, avatar_url, avatar_storage_path)')
+            '*, profile:profiles(full_name, avatar_url, avatar_storage_path)',
+          )
           .single();
       return (await _hydrateAdministrativeAvatars([
         AdministrativeRequest.fromMap(row),
-      ]))
-          .first;
+      ])).first;
     }
   }
 
@@ -479,8 +518,9 @@ class CareRepository {
     return Future.wait(
       requests.map((request) async {
         if (request.avatarUrl?.trim().isNotEmpty == true) return request;
-        final signedUrl =
-            await _signedProfileMediaUrl(request.avatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          request.avatarStoragePath,
+        );
         if (signedUrl == null) return request;
         return ChurchJoinRequest(
           id: request.id,
@@ -519,8 +559,9 @@ class CareRepository {
         if (request.requesterAvatarUrl?.trim().isNotEmpty == true) {
           return request;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(request.requesterAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          request.requesterAvatarStoragePath,
+        );
         if (signedUrl == null) return request;
         return PastoralCareRequest(
           id: request.id,
@@ -558,8 +599,9 @@ class CareRepository {
         if (request.requesterAvatarUrl?.trim().isNotEmpty == true) {
           return request;
         }
-        final signedUrl =
-            await _signedProfileMediaUrl(request.requesterAvatarStoragePath);
+        final signedUrl = await _signedProfileMediaUrl(
+          request.requesterAvatarStoragePath,
+        );
         if (signedUrl == null) return request;
         return AdministrativeRequest(
           id: request.id,

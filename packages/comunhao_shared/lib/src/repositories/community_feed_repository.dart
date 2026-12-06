@@ -393,10 +393,11 @@ class CommunityFeedRepository {
             .eq('status', 'visible')
             .order('created_at');
       } catch (_) {
-        rows = await _client
-            .schema('comunhao')
-            .from('community_post_comments')
-            .select('''
+        try {
+          rows = await _client
+              .schema('comunhao')
+              .from('community_post_comments')
+              .select('''
               id,
               post_id,
               profile_id,
@@ -404,9 +405,19 @@ class CommunityFeedRepository {
               body,
               created_at
             ''')
-            .eq('post_id', postId)
-            .eq('status', 'visible')
-            .order('created_at');
+              .eq('post_id', postId)
+              .eq('status', 'visible')
+              .order('created_at');
+        } catch (_) {
+          rows = await _client
+              .schema('comunhao')
+              .from('community_post_comments')
+              .select(
+                'id, post_id, profile_id, parent_comment_id, body, created_at',
+              )
+              .eq('post_id', postId)
+              .order('created_at');
+        }
       }
     }
     final comments = rows
@@ -417,10 +428,12 @@ class CommunityFeedRepository {
   }
 
   Future<List<CommunityReaction>> fetchReactions(String postId) async {
-    final rows = await _client
-        .schema('comunhao')
-        .from('community_post_reactions')
-        .select('''
+    List<dynamic> rows;
+    try {
+      rows = await _client
+          .schema('comunhao')
+          .from('community_post_reactions')
+          .select('''
           id,
           post_id,
           profile_id,
@@ -428,8 +441,16 @@ class CommunityFeedRepository {
           created_at,
           profile:profiles(full_name, avatar_url, avatar_storage_path)
         ''')
-        .eq('post_id', postId)
-        .order('created_at', ascending: false);
+          .eq('post_id', postId)
+          .order('created_at', ascending: false);
+    } catch (_) {
+      rows = await _client
+          .schema('comunhao')
+          .from('community_post_reactions')
+          .select('id, post_id, profile_id, reaction_type, created_at')
+          .eq('post_id', postId)
+          .order('created_at', ascending: false);
+    }
 
     final reactions = rows
         .whereType<Map<String, dynamic>>()
