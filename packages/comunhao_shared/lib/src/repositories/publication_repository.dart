@@ -401,20 +401,13 @@ class PublicationRepository {
   }
 
   Future<void> react(String publicationId, String reactionType) async {
-    try {
-      await _client
-          .schema('public')
-          .rpc(
-            'react_to_pastoral_publication',
-            params: {
-              'p_publication_id': publicationId,
-              'p_reaction_type': reactionType,
-            },
-          );
-    } on PostgrestException catch (error) {
-      if (error.code == '42883' || error.code == 'PGRST202') rethrow;
-      rethrow;
-    }
+    await _client.schema('public').rpc(
+      'react_to_pastoral_publication',
+      params: {
+        'p_publication_id': publicationId,
+        'p_reaction_type': reactionType,
+      },
+    );
   }
 
   Future<void> comment({
@@ -422,20 +415,14 @@ class PublicationRepository {
     required String body,
     String? parentCommentId,
   }) async {
-    try {
-      await _client
-          .schema('public')
-          .rpc(
-            'comment_on_pastoral_publication',
-            params: {
-              'p_publication_id': publicationId,
-              'p_body': body,
-              'p_parent_comment_id': parentCommentId,
-            },
-          );
-    } on PostgrestException {
-      rethrow;
-    }
+    await _client.schema('public').rpc(
+      'comment_on_pastoral_publication',
+      params: {
+        'p_publication_id': publicationId,
+        'p_body': body,
+        'p_parent_comment_id': parentCommentId,
+      },
+    );
   }
 
   Future<List<PastoralPublicationComment>> fetchComments(
