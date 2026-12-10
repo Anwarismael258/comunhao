@@ -109,7 +109,7 @@ class PublicationRepository {
   ) async {
     try {
       final rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .rpc(
             'get_manageable_pastoral_publications',
             params: {'p_church_id': churchId},
@@ -122,7 +122,7 @@ class PublicationRepository {
       return _hydrateAuthors(publications);
     } catch (_) {
       final rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('pastoral_publications')
           .select(_select)
           .eq('church_id', churchId)
@@ -140,7 +140,7 @@ class PublicationRepository {
     int limit = 100,
   }) async {
     final rows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publications')
         .select(_select)
         .order('created_at', ascending: false)
@@ -160,7 +160,7 @@ class PublicationRepository {
     int limit = 80,
   }) async {
     final rows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publications')
         .select(_select)
         .eq('church_id', churchId)
@@ -185,7 +185,7 @@ class PublicationRepository {
 
   Future<PastoralPublication?> fetchPublication(String publicationId) async {
     final row = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publications')
         .select(_select)
         .eq('id', publicationId)
@@ -222,7 +222,7 @@ class PublicationRepository {
     }
 
     final rows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('profiles')
         .select('id, full_name, avatar_url, avatar_storage_path')
         .inFilter('id', missingAuthorIds);
@@ -316,13 +316,13 @@ class PublicationRepository {
 
     final row = draft.id == null
         ? await _client
-              .schema('public')
+              .schema('comunhao')
               .from('pastoral_publications')
               .insert(payload)
               .select(_select)
               .single()
         : await _client
-              .schema('public')
+              .schema('comunhao')
               .from('pastoral_publications')
               .update(payload)
               .eq('id', draft.id!)
@@ -364,7 +364,7 @@ class PublicationRepository {
 
   Future<void> archivePublication(String publicationId) async {
     await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publications')
         .update({'status': 'archived'})
         .eq('id', publicationId);
@@ -372,8 +372,7 @@ class PublicationRepository {
 
   Future<void> cancelPublication(String publicationId) async {
     await _client
-        .schema('public')
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publications')
         .update({'status': 'cancelled'})
         .eq('id', publicationId);
@@ -381,7 +380,7 @@ class PublicationRepository {
 
   Future<void> recordRead(String publicationId, {int readPercent = 100}) async {
     await _client
-        .schema('public')
+        .schema('comunhao')
         .rpc(
           'record_pastoral_publication_read',
           params: {
@@ -393,7 +392,7 @@ class PublicationRepository {
 
   Future<void> setSaved(String publicationId, bool saved) async {
     await _client
-        .schema('public')
+        .schema('comunhao')
         .rpc(
           'toggle_pastoral_publication_saved',
           params: {'p_publication_id': publicationId, 'p_saved': saved},
@@ -401,13 +400,22 @@ class PublicationRepository {
   }
 
   Future<void> react(String publicationId, String reactionType) async {
-    await _client.schema('public').rpc(
-      'react_to_pastoral_publication',
-      params: {
-        'p_publication_id': publicationId,
-        'p_reaction_type': reactionType,
-      },
-    );
+    if (!_validReactionTypes.contains(reactionType)) {
+      throw ArgumentError.value(
+        reactionType,
+        'reactionType',
+        'Reação desconhecida.',
+      );
+    }
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'react_to_pastoral_publication',
+          params: {
+            'p_publication_id': publicationId,
+            'p_reaction_type': reactionType,
+          },
+        );
   }
 
   Future<void> comment({
@@ -415,14 +423,20 @@ class PublicationRepository {
     required String body,
     String? parentCommentId,
   }) async {
-    await _client.schema('public').rpc(
-      'comment_on_pastoral_publication',
-      params: {
-        'p_publication_id': publicationId,
-        'p_body': body,
-        'p_parent_comment_id': parentCommentId,
-      },
-    );
+    final normalizedBody = body.trim();
+    if (normalizedBody.length < 2 || normalizedBody.length > 2000) {
+      throw ArgumentError('O comentário deve ter entre 2 e 2000 caracteres.');
+    }
+    await _client
+        .schema('comunhao')
+        .rpc(
+          'comment_on_pastoral_publication',
+          params: {
+            'p_publication_id': publicationId,
+            'p_body': normalizedBody,
+            'p_parent_comment_id': parentCommentId,
+          },
+        );
   }
 
   Future<List<PastoralPublicationComment>> fetchComments(
@@ -431,14 +445,14 @@ class PublicationRepository {
     List<dynamic> rows;
     try {
       rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .rpc(
             'get_pastoral_publication_comments',
             params: {'p_publication_id': publicationId},
           );
     } catch (_) {
       rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('pastoral_publication_comments')
           .select('''
             id,
@@ -472,7 +486,7 @@ class PublicationRepository {
     List<dynamic> rows;
     try {
       rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('pastoral_publication_reactions')
           .select('''
           id,
@@ -490,7 +504,7 @@ class PublicationRepository {
           .order('created_at', ascending: false);
     } catch (_) {
       rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('pastoral_publication_reactions')
           .select('id, publication_id, profile_id, reaction_type, created_at')
           .eq('publication_id', publicationId)
@@ -545,7 +559,7 @@ class PublicationRepository {
     if (missingIds.isEmpty) return comments;
     try {
       final rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -618,7 +632,7 @@ class PublicationRepository {
     if (missingIds.isEmpty) return reactions;
     try {
       final rows = await _client
-          .schema('public')
+          .schema('comunhao')
           .from('profiles')
           .select('id, full_name, avatar_url, avatar_storage_path')
           .inFilter('id', missingIds);
@@ -656,7 +670,7 @@ class PublicationRepository {
     String status = 'hidden',
   }) async {
     await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publication_comments')
         .update({'status': status})
         .eq('id', commentId);
@@ -674,24 +688,24 @@ class PublicationRepository {
 
     final ids = publications.map((item) => item.id).toList(growable: false);
     final savedRows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publication_saved')
         .select('publication_id')
         .eq('profile_id', userId)
         .inFilter('publication_id', ids);
     final readRows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publication_reads')
         .select('publication_id')
         .eq('profile_id', userId)
         .inFilter('publication_id', ids);
     final reactionRows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publication_reactions')
         .select('publication_id, profile_id, reaction_type')
         .inFilter('publication_id', ids);
     final commentRows = await _client
-        .schema('public')
+        .schema('comunhao')
         .from('pastoral_publication_comments')
         .select('publication_id')
         .eq('status', 'active')
@@ -762,3 +776,5 @@ class PublicationRepository {
     return normalized.isEmpty ? 'publicacao' : normalized;
   }
 }
+
+const _validReactionTypes = {'amen', 'praying', 'glory', 'built', 'faithful'};

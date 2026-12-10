@@ -1,4 +1,5 @@
 import 'package:comunhao_shared/comunhao_shared.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/church_announcement.dart';
@@ -39,6 +40,7 @@ abstract class ChurchRepository {
   Future<void> checkInWithQrPayload(String qrPayload);
   Future<MemberWalletSummary?> fetchMemberWallet();
   Future<void> updateMyProfileName(String fullName);
+  Future<void> updateMyBirthDate(DateTime birthDate);
   Future<MemberWalletSummary> depositMemberWallet({
     required num amount,
     String? provider,
@@ -677,6 +679,22 @@ class SupabaseChurchRepository implements ChurchRepository {
   }
 
   @override
+  Future<void> updateMyBirthDate(DateTime birthDate) async {
+    final userId = _currentUserId;
+    if (userId == null || userId.isEmpty) {
+      throw StateError(
+          'Sessao expirada. Entra novamente para atualizar o perfil.');
+    }
+    if (birthDate.isAfter(DateTime.now())) {
+      throw ArgumentError('A data de nascimento nao pode estar no futuro.');
+    }
+    final value = DateFormat('yyyy-MM-dd').format(birthDate);
+    await _client.schema('comunhao').from('profiles').update({
+      'birth_date': value,
+    }).eq('id', userId);
+  }
+
+  @override
   Future<MemberWalletSummary> depositMemberWallet({
     required num amount,
     String? provider,
@@ -1197,6 +1215,9 @@ class DemoChurchRepository implements ChurchRepository {
 
   @override
   Future<void> updateMyProfileName(String fullName) async {}
+
+  @override
+  Future<void> updateMyBirthDate(DateTime birthDate) async {}
 
   @override
   Future<MemberWalletSummary> depositMemberWallet({

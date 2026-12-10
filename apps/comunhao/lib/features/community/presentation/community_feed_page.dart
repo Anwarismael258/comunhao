@@ -284,7 +284,7 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publications',
         filter: PostgresChangeFilter(
           type: PostgresChangeFilterType.eq,
@@ -295,13 +295,13 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publication_comments',
         callback: (_) => _scheduleRefresh(),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publication_reactions',
         callback: (_) => _scheduleRefresh(),
       )
@@ -1250,7 +1250,22 @@ class _CommunityFeedPageState extends State<CommunityFeedPage> {
           setState(() {});
         }
       } catch (_) {
-        // Mantem o comentario otimista visivel.
+        _commentCache = {
+          ..._commentCache,
+          item.id: (_commentCache[item.id] ?? const <dynamic>[])
+              .where((comment) =>
+                  (comment as dynamic).id != (optimistic as dynamic).id)
+              .toList(growable: false),
+        };
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Não foi possível publicar o comentário. Tenta novamente.'),
+            ),
+          );
+          setState(() {});
+        }
       } finally {
         sending = false;
         setDialogState(() {});

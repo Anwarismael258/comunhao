@@ -56,9 +56,15 @@ Future<void> initializeFirebasePush({required String appCode}) async {
 }
 
 Future<void> _saveToken(String appCode) async {
-  final token = await FirebaseMessaging.instance.getToken();
-  if (token == null || token.isEmpty) return;
-  await _upsertToken(appCode: appCode, token: token);
+  try {
+    final token = await FirebaseMessaging.instance.getToken();
+    if (token == null || token.isEmpty) return;
+    await _upsertToken(appCode: appCode, token: token);
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('Comunhao push token unavailable: ${error.runtimeType}');
+    }
+  }
 }
 
 Future<void> _upsertToken({
@@ -70,7 +76,7 @@ Future<void> _upsertToken({
   if (profileId == null || profileId.isEmpty) return;
 
   try {
-    await client.schema('public').from('push_device_tokens').upsert(
+    await client.schema('comunhao').from('push_device_tokens').upsert(
       {
         'profile_id': profileId,
         'app_code': appCode,

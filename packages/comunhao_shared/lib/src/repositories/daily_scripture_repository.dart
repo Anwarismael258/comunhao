@@ -23,6 +23,7 @@ class DailyScriptureRepository {
       throw const FormatException('daily_scripture_invalid_response');
     } catch (_) {
       final rows = await _client
+          .schema('comunhao')
           .from('daily_scripture_contents')
           .select()
           .order('content_date', ascending: false)

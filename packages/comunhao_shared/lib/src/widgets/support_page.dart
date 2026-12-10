@@ -29,7 +29,6 @@ class _ComunhaoSupportPageState extends State<ComunhaoSupportPage> {
     setState(() => _sending = true);
     try {
       await PlatformRepository().sendSupportMessage(
-        subject: 'Suporte Comunhão',
         message: _message.text,
         appCode: widget.appCode,
       );
@@ -53,9 +52,13 @@ class _ComunhaoSupportPageState extends State<ComunhaoSupportPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Suporte Comunhao')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
+    body: LayoutBuilder(
+      builder: (context, constraints) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: EdgeInsets.all(constraints.maxWidth < 520 ? 16 : 24),
+            children: [
         const ListTile(
           leading: Icon(Icons.support_agent_outlined),
           title: Text('Fala com a Central'),
@@ -82,7 +85,10 @@ class _ComunhaoSupportPageState extends State<ComunhaoSupportPage> {
         ),
         const SizedBox(height: 24),
         const ComunhaoFooter(compact: false),
-      ],
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }

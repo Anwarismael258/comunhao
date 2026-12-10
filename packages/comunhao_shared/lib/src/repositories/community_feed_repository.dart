@@ -280,6 +280,21 @@ class CommunityFeedRepository {
     }
   }
 
+  Future<void> replyAsChurch({
+    required String postId,
+    required String commentId,
+    required String body,
+  }) async {
+    await _client.schema('comunhao').rpc(
+      'church_reply_to_community_comment',
+      params: {
+        'p_post_id': postId,
+        'p_parent_comment_id': commentId,
+        'p_body': body.trim(),
+      },
+    );
+  }
+
   Future<void> recordShare({
     required String postId,
     String shareTarget = 'link',

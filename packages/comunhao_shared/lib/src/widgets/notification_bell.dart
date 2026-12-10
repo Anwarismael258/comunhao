@@ -60,7 +60,7 @@ class _NotificationBellState extends State<NotificationBell> {
         Supabase.instance.client.channel('notification-bell-$profileId')
           ..onPostgresChanges(
             event: PostgresChangeEvent.all,
-            schema: 'public',
+            schema: 'comunhao',
             table: 'internal_notifications',
             filter: PostgresChangeFilter(
               type: PostgresChangeFilterType.eq,

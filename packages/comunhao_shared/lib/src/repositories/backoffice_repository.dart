@@ -627,7 +627,9 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     }
 
     try {
-      final result = await _client.rpc('get_current_platform_roles');
+      final result = await _client
+          .schema('comunhao')
+          .rpc('get_current_platform_roles');
       return (result as List<dynamic>)
           .map((role) => role.toString())
           .where((role) => role.isNotEmpty)
@@ -637,6 +639,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     }
 
     final rows = await _client
+        .schema('comunhao')
         .from('platform_roles')
         .select('role')
         .eq('profile_id', currentUser.id)
@@ -1007,7 +1010,7 @@ class SupabaseBackofficeRepository implements BackofficeRepository {
     var refreshedAny = false;
     for (final churchId in churchIds) {
       try {
-        await _client.rpc(
+        await _client.schema('comunhao').rpc(
           'refresh_church_subscription_state',
           params: {'p_church_id': churchId},
         );

@@ -2,7 +2,7 @@ name: comunhao
 description: Comunhao mobile for members and church communities.
 publish_to: "none"
 
-version: 1.0.0+2
+version: 1.0.1+4
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

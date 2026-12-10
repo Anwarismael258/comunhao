@@ -43,7 +43,6 @@ class PlatformRepository {
   }
 
   Future<void> sendSupportMessage({
-    required String subject,
     required String message,
     required String appCode,
   }) async {
@@ -54,27 +53,12 @@ class PlatformRepository {
       );
     }
 
-    final ticket = await _client
-        .from('support_tickets')
-        .insert({
-          'opened_by': user.id,
-          'opened_by_role': appCode == 'church' ? 'church_admin' : 'member',
-          'dispute_type': 'support',
-          'reason': subject.trim(),
-          'metadata': {
-            'app_code': appCode,
-            'source': 'comunhao',
-            'destination': 'deligo_central',
-          },
-        })
-        .select('id')
-        .single();
-
-    await _client.from('support_messages').insert({
-      'ticket_id': ticket['id'],
-      'sender_id': user.id,
-      'sender_role': appCode == 'church' ? 'church_admin' : 'member',
-      'text': message.trim(),
-    });
+    await _client.rpc(
+      'submit_comunhao_support_message',
+      params: {
+        'p_message': message.trim(),
+        'p_app_code': appCode,
+      },
+    );
   }
 }

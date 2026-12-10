@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/web_upload_picker.dart';
 import 'native_auto_media_stub.dart'
@@ -1658,7 +1659,7 @@ class _PublicationEditorDialogState extends State<PublicationEditorDialog> {
       'video' => 'Video: anexa um ficheiro MP4 ou informa a URL do video.',
       'audio' => 'Audio: anexa MP3/M4A ou informa a URL do audio.',
       'document' => 'Documento: anexa PDF/DOC/DOCX ou informa a URL.',
-      'live_stream' => 'Transmissao: informa a URL da live.',
+      'live_stream' => 'Inicia a live no YouTube ou Facebook e cola aqui o link publico para os membros assistirem.',
       _ => 'Mantem o conteudo alinhado ao tipo escolhido.',
     };
   }
@@ -1982,7 +1983,12 @@ class _PublicationEditorDialogState extends State<PublicationEditorDialog> {
                     width: 220,
                     child: TextField(
                       controller: _live,
-                      decoration: const InputDecoration(labelText: 'Live URL'),
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(
+                        labelText: 'Link da transmissao',
+                        hintText: 'https://youtube.com/live/...',
+                        helperText: 'Cola o link publico da live externa.',
+                      ),
                     ),
                   ),
                   SizedBox(
@@ -2142,7 +2148,16 @@ class _PublicationPreview extends StatelessWidget {
               label: Text(documentUrl),
             ),
           if (publication.liveStreamUrl != null)
-            Text('Live: ${publication.liveStreamUrl}'),
+            TextButton.icon(
+              onPressed: () async {
+                final uri = Uri.tryParse(publication.liveStreamUrl!);
+                if (uri != null && await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+              icon: const Icon(Icons.live_tv_outlined),
+              label: const Text('Abrir transmissao ao vivo'),
+            ),
           if (publication.externalUrl != null)
             Text('Link: ${publication.externalUrl}'),
         ],

@@ -1,4 +1,7 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.46.1";
+import {
+  createClient,
+  type SupabaseClient,
+} from "https://esm.sh/@supabase/supabase-js@2.46.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -188,7 +191,7 @@ function safeError(error: unknown): string {
 }
 
 async function markAttempt(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, any, any>,
   notificationId: string,
   status: string,
   provider: string,
@@ -328,6 +331,12 @@ async function sendFirebaseMessage({
           android: {
             priority: "HIGH",
             notification: {
+              channel_id: notification.notification_type === "daily_scripture"
+                ? "comunhao_verse"
+                : "comunhao_general",
+              visibility: notification.notification_type === "daily_scripture"
+                ? "PUBLIC"
+                : "PRIVATE",
               sound: "default",
               default_sound: true,
               notification_priority: "PRIORITY_HIGH",

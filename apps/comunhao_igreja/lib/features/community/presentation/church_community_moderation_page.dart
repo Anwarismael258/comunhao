@@ -138,7 +138,7 @@ class _ChurchCommunityModerationPageState
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publications',
         filter: PostgresChangeFilter(
           type: PostgresChangeFilterType.eq,
@@ -149,13 +149,13 @@ class _ChurchCommunityModerationPageState
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publication_comments',
         callback: (_) => _scheduleRefresh(),
       )
       ..onPostgresChanges(
         event: PostgresChangeEvent.all,
-        schema: 'public',
+        schema: 'comunhao',
         table: 'pastoral_publication_reactions',
         callback: (_) => _scheduleRefresh(),
       );
@@ -380,10 +380,10 @@ class _ChurchCommunityModerationPageState
     controller.dispose();
     if (text == null || text.trim().length < 2) return;
     try {
-      await _repository.comment(
+      await _repository.replyAsChurch(
         postId: post.id,
         body: text.trim(),
-        parentCommentId: comment.id,
+        commentId: comment.id,
       );
       _scheduleRefresh();
       _message('Resposta publicada.');

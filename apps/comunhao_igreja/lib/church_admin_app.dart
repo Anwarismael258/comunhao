@@ -20,6 +20,7 @@ import 'features/community/presentation/church_community_moderation_page.dart';
 import 'features/organization/presentation/church_erp_page.dart';
 import 'features/publications/presentation/native_auto_media_stub.dart'
     if (dart.library.html) 'features/publications/presentation/native_auto_media_web.dart';
+import 'firebase_push_bootstrap.dart';
 
 enum _AuthMode { signup, login }
 
@@ -343,6 +344,7 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
   @override
   void initState() {
     super.initState();
+    comunhaoChurchPushEvents.addListener(_onChurchPushEvent);
     WidgetsBinding.instance.addObserver(this);
     _authRepository = widget.authRepository ?? SupabaseComunhaoAuthRepository();
     _backofficeRepository =
@@ -378,6 +380,7 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
 
   @override
   void dispose() {
+    comunhaoChurchPushEvents.removeListener(_onChurchPushEvent);
     _authSubscription?.cancel();
     _disposeRealtime();
     WidgetsBinding.instance.removeObserver(this);
@@ -429,8 +432,57 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
         setState(() {
           _bootstrapped = true;
         });
+        _onChurchPushEvent();
       }
     }
+  }
+
+  void _onChurchPushEvent() {
+    final remoteMessage = comunhaoChurchPushEvents.value;
+    if (!mounted || !_bootstrapped || _currentUser == null || remoteMessage == null) {
+      return;
+    }
+    comunhaoChurchPushEvents.value = null;
+    final data = remoteMessage.data;
+    final notification = InternalNotification.fromMap({
+      'id': data['notification_id'] ?? '',
+      'title': remoteMessage.notification?.title ?? data['title'] ?? 'Comunhao',
+      'message': remoteMessage.notification?.body ?? data['message'] ?? '',
+      'notification_type': data['notification_type'] ?? 'general',
+      'priority': data['priority'] ?? 'normal',
+      'reference_table': data['reference_table'],
+      'reference_id': data['reference_id'],
+      'action_route': data['action_route'],
+      'metadata': <String, dynamic>{},
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (notification.type == 'daily_scripture') {
+        showDialog<void>(
+          context: _dialogContext,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(notification.title),
+            content: Text(notification.message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Fechar'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  setState(() => _selectedIndex = 2);
+                },
+                child: const Text('Abrir oracao'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        unawaited(_handleNotificationTap(notification));
+      }
+    });
   }
 
   Future<void> _setDarkMode(bool value) async {
@@ -672,6 +724,7 @@ class _ChurchAdminAppState extends State<ChurchAdminApp>
       });
     } finally {
       _refreshInProgress = false;
+      _onChurchPushEvent();
       if (_refreshQueued && mounted && _currentUser != null) {
         _refreshQueued = false;
         unawaited(_refreshData());

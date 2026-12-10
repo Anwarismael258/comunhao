@@ -3,6 +3,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+final ValueNotifier<RemoteMessage?> comunhaoChurchPushEvents =
+    ValueNotifier<RemoteMessage?>(null);
+
 @pragma('vm:entry-point')
 Future<void> comunhaoFirebaseMessagingBackgroundHandler(
   RemoteMessage message,
@@ -18,6 +21,16 @@ Future<void> initializeFirebasePush({required String appCode}) async {
   FirebaseMessaging.onBackgroundMessage(
     comunhaoFirebaseMessagingBackgroundHandler,
   );
+  FirebaseMessaging.onMessage.listen((message) {
+    comunhaoChurchPushEvents.value = message;
+  });
+  FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    comunhaoChurchPushEvents.value = message;
+  });
+  final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+  if (initialMessage != null) {
+    comunhaoChurchPushEvents.value = initialMessage;
+  }
 
   final messaging = FirebaseMessaging.instance;
   await messaging.requestPermission(
@@ -42,9 +55,15 @@ Future<void> initializeFirebasePush({required String appCode}) async {
 }
 
 Future<void> _saveToken(String appCode) async {
-  final token = await FirebaseMessaging.instance.getToken();
-  if (token == null || token.isEmpty) return;
-  await _upsertToken(appCode: appCode, token: token);
+  try {
+    final token = await FirebaseMessaging.instance.getToken();
+    if (token == null || token.isEmpty) return;
+    await _upsertToken(appCode: appCode, token: token);
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('Comunhao push token unavailable: ${error.runtimeType}');
+    }
+  }
 }
 
 Future<void> _upsertToken({
@@ -56,7 +75,7 @@ Future<void> _upsertToken({
   if (profileId == null || profileId.isEmpty) return;
 
   try {
-    await client.schema('public').from('push_device_tokens').upsert(
+    await client.schema('comunhao').from('push_device_tokens').upsert(
       {
         'profile_id': profileId,
         'app_code': appCode,

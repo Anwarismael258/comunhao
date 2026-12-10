@@ -2,6 +2,7 @@ import 'package:comunhao_shared/comunhao_shared.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -45,8 +46,10 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _uploadingPhoto = false;
   bool _deletingAccount = false;
   bool _updatingName = false;
+  bool _updatingBirthDate = false;
   late String _memberName;
   String? _avatarUrl;
+  DateTime? _birthDate;
   late Future<MemberWalletSummary?> _walletFuture;
 
   final _imagePicker = ImagePicker();
@@ -56,6 +59,7 @@ class _ProfilePageState extends State<ProfilePage> {
     super.initState();
     _memberName = widget.member.fullName;
     _avatarUrl = widget.member.avatarUrl;
+    _birthDate = widget.member.birthDate;
     _walletFuture = _loadWallet();
     _loadPreferences();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -86,6 +90,10 @@ class _ProfilePageState extends State<ProfilePage> {
     if (oldWidget.member.fullName != widget.member.fullName &&
         _memberName == oldWidget.member.fullName) {
       _memberName = widget.member.fullName;
+    }
+    if (oldWidget.member.birthDate != widget.member.birthDate &&
+        _birthDate == oldWidget.member.birthDate) {
+      _birthDate = widget.member.birthDate;
     }
   }
 
@@ -257,6 +265,36 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _editBirthDate() async {
+    if (_updatingBirthDate) return;
+    final now = DateTime.now();
+    final initial = _birthDate ?? DateTime(now.year - 18, now.month, now.day);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Escolhe a tua data de nascimento',
+      cancelText: 'Cancelar',
+      confirmText: 'Guardar',
+    );
+    if (selected == null) return;
+    setState(() => _updatingBirthDate = true);
+    try {
+      await SupabaseChurchRepository().updateMyBirthDate(selected);
+      if (!mounted) return;
+      setState(() => _birthDate = selected);
+      _showMessage(
+          'Data de aniversário guardada. Vais receber os parabéns no teu dia.');
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage(
+          'Não foi possível guardar a data de aniversário. Tenta novamente.');
+    } finally {
+      if (mounted) setState(() => _updatingBirthDate = false);
+    }
+  }
+
   Future<void> _confirmDeleteAccount() async {
     if (_deletingAccount) return;
     final controller = TextEditingController();
@@ -390,13 +428,21 @@ class _ProfilePageState extends State<ProfilePage> {
                 title: Text(member.statusLabel),
                 subtitle: const Text('Estado atual da conta na comunidade'),
               ),
-              if (member.birthDateLabel != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.cake_outlined),
-                  title: Text(member.birthDateLabel!),
-                  subtitle: const Text('Data de nascimento'),
-                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.cake_outlined),
+                title: Text(_birthDate == null
+                    ? 'Adicionar data de aniversário'
+                    : DateFormat('d MMMM yyyy', 'pt').format(_birthDate!)),
+                subtitle: const Text(
+                    'Privada. Receberás uma felicitação no teu dia.'),
+                trailing: _updatingBirthDate
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.edit_calendar_outlined),
+                onTap: _updatingBirthDate ? null : _editBirthDate,
+              ),
               if (member.baptismDateLabel != null)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

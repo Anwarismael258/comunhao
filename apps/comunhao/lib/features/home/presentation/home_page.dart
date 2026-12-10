@@ -290,7 +290,7 @@ class _HomePageState extends State<HomePage> {
             await _future;
           },
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
             children: [
               ChurchIdentityBanner(
                 churchName: widget.church.name,
@@ -302,32 +302,29 @@ class _HomePageState extends State<HomePage> {
                     : parseHexColor(widget.church.secondaryColor),
                 subtitle: 'A paz de Cristo, ${widget.currentMember.fullName}.',
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               DailyScriptureSplashCard(
                 churchId: widget.church.id,
                 personName: widget.currentMember.fullName,
                 logoAssetPath: 'assets/branding/comunhao.png',
+                compact: true,
                 showCloseButton: true,
                 onOpenPrayer: () => widget.onNavigate?.call(6),
               ),
-              const SizedBox(height: 16),
-              _SocialWelcomeCard(
-                church: widget.church,
-                member: widget.currentMember,
+              const SizedBox(height: 8),
+              _HomeQuickActions(
                 onOpenFeed: () => widget.onNavigate?.call(3),
                 onOpenPrayer: () => widget.onNavigate?.call(6),
                 onOpenAgenda: () => widget.onNavigate?.call(4),
                 onOpenGiving: () => widget.onNavigate?.call(1),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               SectionCard(
                 title: 'Da igreja para si',
-                subtitle:
-                    'Anúncios, cultos, campanhas, devocionais, vídeos e mensagens em tempo real.',
                 child: recentItems.isEmpty
                     ? const Text('Ainda não existem publicações recentes.')
                     : Column(
-                        children: recentItems.take(6).map((item) {
+                        children: recentItems.take(3).map((item) {
                           if (item.publication != null) {
                             return _PublicationHomeTile(
                               publication: item.publication!,
@@ -345,14 +342,13 @@ class _HomePageState extends State<HomePage> {
                         }).toList(),
                       ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
               SectionCard(
                 title: 'Próximos encontros',
-                subtitle: 'Cultos, vigílias, reuniões e eventos da comunidade.',
                 child: data.events.isEmpty
                     ? const Text('Ainda não existem eventos marcados.')
                     : Column(
-                        children: data.events.take(4).map((event) {
+                        children: data.events.take(2).map((event) {
                           return Column(
                             children: [
                               ListTile(
@@ -386,11 +382,9 @@ class _HomePageState extends State<HomePage> {
                         }).toList(),
                       ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
               SectionCard(
                 title: 'Oração em comunidade',
-                subtitle:
-                    'Pedidos públicos e anônimos onde a igreja pode responder e apoiar.',
                 child: publicPrayerFeed.isEmpty
                     ? const Text('Ainda não existem pedidos comunitários.')
                     : Column(
@@ -485,18 +479,14 @@ class _PublicationReactionOption {
   final String confirmation;
 }
 
-class _SocialWelcomeCard extends StatelessWidget {
-  const _SocialWelcomeCard({
-    required this.church,
-    required this.member,
+class _HomeQuickActions extends StatelessWidget {
+  const _HomeQuickActions({
     required this.onOpenFeed,
     required this.onOpenPrayer,
     required this.onOpenAgenda,
     required this.onOpenGiving,
   });
 
-  final ChurchBranding church;
-  final ChurchMember member;
   final VoidCallback onOpenFeed;
   final VoidCallback onOpenPrayer;
   final VoidCallback onOpenAgenda;
@@ -504,98 +494,32 @@ class _SocialWelcomeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final firstName = member.fullName.trim().split(' ').first;
-    final logoUrl = church.logoUrl?.trim();
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        gradient: LinearGradient(
-          colors: [
-            colors.primary,
-            colors.secondary,
-            const Color(0xFF111827),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        _SocialQuickAction(
+          icon: Icons.diversity_3_outlined,
+          label: 'Comunidade',
+          onTap: onOpenFeed,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white,
-                backgroundImage: logoUrl != null && logoUrl.isNotEmpty
-                    ? NetworkImage(logoUrl)
-                    : null,
-                child: logoUrl != null && logoUrl.isNotEmpty
-                    ? null
-                    : const Icon(Icons.church_outlined),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'A paz de Cristo, $firstName',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      church.name,
-                      style: const TextStyle(
-                        color: Color(0xFFE0F2FE),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Veja o que a igreja partilhou hoje, ore com a comunidade e participe nos próximos encontros.',
-            style: TextStyle(color: Colors.white),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _SocialQuickAction(
-                icon: Icons.diversity_3_outlined,
-                label: 'Abrir Comunhão',
-                onTap: onOpenFeed,
-              ),
-              _SocialQuickAction(
-                icon: Icons.volunteer_activism_outlined,
-                label: 'Pedir oração',
-                onTap: onOpenPrayer,
-              ),
-              _SocialQuickAction(
-                icon: Icons.event_available_outlined,
-                label: 'Agenda',
-                onTap: onOpenAgenda,
-              ),
-              _SocialQuickAction(
-                icon: Icons.favorite_border,
-                label: 'Contribuir',
-                onTap: onOpenGiving,
-              ),
-            ],
-          ),
-        ],
-      ),
+        _SocialQuickAction(
+          icon: Icons.volunteer_activism_outlined,
+          label: 'Oração',
+          onTap: onOpenPrayer,
+        ),
+        _SocialQuickAction(
+          icon: Icons.event_available_outlined,
+          label: 'Agenda',
+          onTap: onOpenAgenda,
+        ),
+        _SocialQuickAction(
+          icon: Icons.favorite_border,
+          label: 'Contribuir',
+          onTap: onOpenGiving,
+        ),
+      ],
     );
   }
 }
@@ -618,9 +542,8 @@ class _SocialQuickAction extends StatelessWidget {
       icon: Icon(icon, size: 18),
       label: Text(label),
       style: FilledButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: 0.92),
-        foregroundColor: const Color(0xFF111827),
         visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       ),
     );
   }
@@ -804,13 +727,38 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
 
   Future<void> _openCommentComposer(BuildContext context) async {
     final controller = TextEditingController();
-    _comments ??= await PublicationRepository().fetchComments(publication.id);
-    final saved = await showModalBottomSheet<bool>(
+    var loading = _comments == null;
+    var sending = false;
+    String? loadError;
+    String? sendError;
+    StateSetter? refreshSheet;
+    final sheetContext = context;
+    unawaited(() async {
+      try {
+        final comments =
+            await PublicationRepository().fetchComments(publication.id);
+        if (!sheetContext.mounted) return;
+        _comments = comments;
+        loading = false;
+        if (context.mounted) {
+          setState(() => _commentCount = comments.length);
+        }
+        refreshSheet?.call(() {});
+      } catch (_) {
+        if (!sheetContext.mounted) return;
+        loading = false;
+        loadError =
+            'Não foi possível carregar os comentários. Tenta novamente.';
+        refreshSheet?.call(() {});
+      }
+    }());
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
+            refreshSheet = setSheetState;
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -827,10 +775,51 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
+                  if (loading) const LinearProgressIndicator(),
+                  if (loadError != null)
+                    Row(
+                      children: [
+                        Expanded(
+                            child: Text(loadError!,
+                                style: TextStyle(
+                                    color:
+                                        Theme.of(context).colorScheme.error))),
+                        TextButton(
+                          onPressed: loading
+                              ? null
+                              : () {
+                                  setSheetState(() {
+                                    loading = true;
+                                    loadError = null;
+                                  });
+                                  unawaited(() async {
+                                    try {
+                                      final comments =
+                                          await PublicationRepository()
+                                              .fetchComments(publication.id);
+                                      if (!context.mounted) return;
+                                      _comments = comments;
+                                      setState(() =>
+                                          _commentCount = comments.length);
+                                    } catch (_) {
+                                      loadError =
+                                          'Não foi possível carregar os comentários. Tenta novamente.';
+                                    } finally {
+                                      if (context.mounted)
+                                        setSheetState(() => loading = false);
+                                    }
+                                  }());
+                                },
+                          child: const Text('Tentar novamente'),
+                        ),
+                      ],
+                    ),
                   Builder(
                     builder: (context) {
                       final comments =
                           _comments ?? const <PastoralPublicationComment>[];
+                      if (loading || loadError != null)
+                        return const SizedBox.shrink();
                       if (comments.isEmpty) {
                         return const Text('Ainda sem comentarios.');
                       }
@@ -876,6 +865,10 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
                     controller: controller,
                     minLines: 2,
                     maxLines: 4,
+                    onChanged: (_) {
+                      sendError = null;
+                      setSheetState(() {});
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Escrever comentario',
                     ),
@@ -883,45 +876,75 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton.icon(
-                      onPressed: () async {
-                        final text = controller.text.trim();
-                        if (text.length < 2) return;
-                        await PublicationRepository().comment(
-                          publicationId: publication.id,
-                          body: text,
-                        );
-                        final now = DateTime.now();
-                        final optimistic = PastoralPublicationComment(
-                          id: 'local-${now.microsecondsSinceEpoch}',
-                          publicationId: publication.id,
-                          profileId: widget.currentMember.id,
-                          authorName: widget.currentMember.fullName,
-                          authorAvatarUrl: widget.currentMember.avatarUrl,
-                          body: text,
-                          status: 'active',
-                          createdAt: now,
-                        );
-                        controller.clear();
-                        _comments = [...?_comments, optimistic];
-                        setSheetState(() {});
-                        if (mounted) setState(() => _commentCount += 1);
-                        try {
-                          final fresh = await PublicationRepository()
-                              .fetchComments(publication.id);
-                          if (fresh.isNotEmpty) {
-                            _comments = fresh;
-                            if (fresh.length > _commentCount && mounted) {
-                              setState(() => _commentCount = fresh.length);
-                            }
-                          }
-                          if (context.mounted) setSheetState(() {});
-                        } catch (_) {
-                          // Mantem o comentario otimista visivel.
-                        }
-                      },
-                      icon: const Icon(Icons.send_outlined),
-                      label: const Text('Enviar'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (sendError != null)
+                          Text(sendError!,
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error)),
+                        FilledButton.icon(
+                          onPressed: sending
+                              ? null
+                              : () async {
+                                  final text = controller.text.trim();
+                                  if (text.length < 2) return;
+                                  setSheetState(() {
+                                    sending = true;
+                                    sendError = null;
+                                  });
+                                  try {
+                                    await PublicationRepository().comment(
+                                      publicationId: publication.id,
+                                      body: text,
+                                    );
+                                    final now = DateTime.now();
+                                    final optimistic =
+                                        PastoralPublicationComment(
+                                      id: 'local-${now.microsecondsSinceEpoch}',
+                                      publicationId: publication.id,
+                                      profileId: widget.currentMember.id,
+                                      authorName: widget.currentMember.fullName,
+                                      authorAvatarUrl:
+                                          widget.currentMember.avatarUrl,
+                                      body: text,
+                                      status: 'active',
+                                      createdAt: now,
+                                    );
+                                    controller.clear();
+                                    _comments = [...?_comments, optimistic];
+                                    setSheetState(() {});
+                                    if (mounted)
+                                      setState(() =>
+                                          _commentCount = _comments!.length);
+                                    try {
+                                      final fresh =
+                                          await PublicationRepository()
+                                              .fetchComments(publication.id);
+                                      _comments = fresh;
+                                      if (mounted)
+                                        setState(
+                                            () => _commentCount = fresh.length);
+                                      if (context.mounted) setSheetState(() {});
+                                    } catch (_) {
+                                      // Mantém o comentário recém-enviado visível.
+                                    }
+                                  } catch (error) {
+                                    sendError = _friendlySocialError(error);
+                                  } finally {
+                                    if (context.mounted)
+                                      setSheetState(() => sending = false);
+                                  }
+                                },
+                          icon: sending
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.send_outlined),
+                          label: Text(sending ? 'A enviar...' : 'Enviar'),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -932,12 +955,18 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
       },
     );
     controller.dispose();
-    if (saved == true && mounted) {
-      setState(() => _commentCount += 1);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Comentario publicado.')),
-      );
+  }
+
+  String _friendlySocialError(Object error) {
+    final message = error.toString().toLowerCase();
+    if (message.contains('comments are not enabled') ||
+        message.contains('comentarios')) {
+      return 'Esta publicação não permite comentários.';
     }
+    if (message.contains('not available') || message.contains('membership')) {
+      return 'A tua conta já não tem acesso a esta publicação. Atualiza o feed.';
+    }
+    return 'Não foi possível enviar. Verifica a ligação e tenta novamente.';
   }
 
   bool _isChurchComment(PastoralPublicationComment comment) {
@@ -1072,56 +1101,59 @@ class _PublicationHomeTileState extends State<_PublicationHomeTile> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                TextButton.icon(
-                  onPressed: _busy ? null : () => _react(context),
-                  icon: Text(
-                    '🙏',
-                    style: TextStyle(
-                      fontSize: _amenMarked ? 20 : 18,
+                if (publication.allowReactions) ...[
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _react(context),
+                    icon: Text(
+                      '🙏',
+                      style: TextStyle(
+                        fontSize: _amenMarked ? 20 : 18,
+                      ),
+                    ),
+                    label: Text(
+                      _reactionCount == 0 ? 'Amen' : 'Amen ($_reactionCount)',
                     ),
                   ),
-                  label: Text(
-                    _reactionCount == 0 ? 'Amen' : 'Amen ($_reactionCount)',
+                  if (_reactionCount > 0)
+                    TextButton.icon(
+                      onPressed: () => _openReactions(context),
+                      icon: const Icon(Icons.people_alt_outlined),
+                      label: Text('Ver reacoes ($_reactionCount)'),
+                    ),
+                  PopupMenuButton<String>(
+                    enabled: !_busy,
+                    onSelected: (value) => _react(context, value),
+                    itemBuilder: (context) => _publicationReactionOptions
+                        .where((option) => option.key != 'amen')
+                        .map(
+                          (option) => PopupMenuItem(
+                            value: option.key,
+                            child: Text(option.label),
+                          ),
+                        )
+                        .toList(),
+                    child: TextButton.icon(
+                      onPressed: null,
+                      icon: const Icon(Icons.add_reaction_outlined),
+                      label: const Text('Mais reações'),
+                    ),
                   ),
-                ),
-                if (_reactionCount > 0)
-                  TextButton.icon(
-                    onPressed: () => _openReactions(context),
-                    icon: const Icon(Icons.people_alt_outlined),
-                    label: Text('Ver reacoes ($_reactionCount)'),
-                  ),
-                PopupMenuButton<String>(
-                  enabled: !_busy && publication.allowReactions,
-                  onSelected: (value) => _react(context, value),
-                  itemBuilder: (context) => _publicationReactionOptions
-                      .where((option) => option.key != 'amen')
-                      .map(
-                        (option) => PopupMenuItem(
-                          value: option.key,
-                          child: Text(option.label),
-                        ),
-                      )
-                      .toList(),
-                  child: TextButton.icon(
-                    onPressed: null,
-                    icon: const Icon(Icons.add_reaction_outlined),
-                    label: const Text('Mais reações'),
-                  ),
-                ),
+                ],
                 TextButton.icon(
                   onPressed: () => _share(context),
                   icon: const Icon(Icons.ios_share_outlined),
                   label: const Text('Partilhar'),
                 ),
-                TextButton.icon(
-                  onPressed: () => _openCommentComposer(context),
-                  icon: const Icon(Icons.chat_bubble_outline),
-                  label: Text(
-                    _commentCount == 0
-                        ? 'Comentar'
-                        : 'Comentar ($_commentCount)',
+                if (publication.allowComments)
+                  TextButton.icon(
+                    onPressed: () => _openCommentComposer(context),
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: Text(
+                      _commentCount == 0
+                          ? 'Comentar'
+                          : 'Comentar ($_commentCount)',
+                    ),
                   ),
-                ),
               ],
             ),
             const Divider(height: 24),
